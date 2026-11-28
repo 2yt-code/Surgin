@@ -71,11 +71,18 @@ class TrackPreference(BaseModel):
         related_name='track',
         related_query_name='track'
     )
-    users_disliked = models.ManyToManyField(
+    liked = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        verbose_name=_('users liked'),
+        related_name='liked_track',
+        related_query_name='liked_track',
+        blank=True
+    )
+    disliked = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
         verbose_name=_('users disliked'),
-        related_name='users_disliked',
-        related_query_name='users_disliked',
+        related_name='disliked_track',
+        related_query_name='disliked_track',
         blank=True
     )
     objects = ActiveManager()

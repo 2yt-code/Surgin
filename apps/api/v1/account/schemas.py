@@ -1,9 +1,12 @@
+from rest_framework import serializers
 from drf_spectacular.utils import (
     extend_schema,
     OpenApiResponse,
     OpenApiExample
 )
 from django.utils.translation import gettext_lazy as _
+from django_countries.fields import CountryField
+
 
 from apps.api.v1.account.serializers.frontend import (
     CustomTokenObtainPairSerializer, 
@@ -13,6 +16,31 @@ from apps.api.v1.account.serializers.frontend import (
 )
 
 
+class SchemaResponseSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+    code = serializers.CharField()
+
+class TokenObtainPairResponseSerializer(serializers.Serializer):
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+
+class TokenRefreshResponseSerializer(serializers.Serializer):
+    access = serializers.CharField()
+
+class UserResponseSerializer(serializers.Serializer):
+    first_name = serializers.CharField()
+    last_name = serializers.CharField()
+    username = serializers.CharField()
+    email = serializers.EmailField()
+    premium = serializers.BooleanField()
+    language = CountryField()
+
+class PasswordResetResponse(serializers.Serializer):
+    status = serializers.CharField()
+
+class PasswordResetErrorResponse(serializers.Serializer):
+    detail = serializers.CharField()
+
 LOGIN_SCHEMA = extend_schema(
     tags=['User Authentication'],
     summary=_('Login to your account'),
@@ -20,6 +48,7 @@ LOGIN_SCHEMA = extend_schema(
     request=CustomTokenObtainPairSerializer,
     responses={
         200: OpenApiResponse(
+            response=TokenObtainPairResponseSerializer,
             description=_('Login successful'),
             examples=[
                 OpenApiExample(
@@ -33,6 +62,7 @@ LOGIN_SCHEMA = extend_schema(
             ]
         ),
         401: OpenApiResponse(
+            response=SchemaResponseSerializer,
             description=_('Login failed'),
             examples=[
                 OpenApiExample(
@@ -55,7 +85,6 @@ LOGIN_SCHEMA = extend_schema(
         ),
     }
 )
-
 TOKEN_REFRESH = extend_schema(
     tags=['User Authentication'],
     summary=_('Reset access token'),
@@ -63,6 +92,7 @@ TOKEN_REFRESH = extend_schema(
     request=CustomTokenRefreshSerializer,
     responses={
         200: OpenApiResponse(
+            response=TokenRefreshResponseSerializer,
             description=_('Token reset completed successfully'),
             examples=[
                 OpenApiExample(
@@ -75,6 +105,7 @@ TOKEN_REFRESH = extend_schema(
             ]
         ),
         401: OpenApiResponse(
+            response=SchemaResponseSerializer,
             description=_('Token reset failed'),
             examples=[
                 OpenApiExample(
@@ -89,7 +120,6 @@ TOKEN_REFRESH = extend_schema(
         )
     }
 )
-
 USER_REGISTER = extend_schema(
     tags=['User Authentication'],
     summary=_('Create an account'),
@@ -100,6 +130,7 @@ USER_REGISTER = extend_schema(
             description=_('Registration completed successfully'),
         ),
         500: OpenApiResponse(
+            response=SchemaResponseSerializer,
             description=_('Registration was unsuccessful'),
             examples=[
                 OpenApiExample(
@@ -114,9 +145,7 @@ USER_REGISTER = extend_schema(
         )
     }
 )
-
 USER_ACTIVATION = extend_schema(tags=['User Authentication'])
-
 USER_VIEW = extend_schema(
     tags=['User Information'],
     summary=_('User account information'),
@@ -124,6 +153,7 @@ USER_VIEW = extend_schema(
     request=UserSerializer,
     responses={
         200: OpenApiResponse(
+            response=UserResponseSerializer,
             description=_('User information was successfully retrieved'),
             examples=[
                 OpenApiExample(
@@ -140,6 +170,7 @@ USER_VIEW = extend_schema(
             ]
         ),
         401: OpenApiResponse(
+            SchemaResponseSerializer,
             description=_('Failed to retrieve user information'),
             examples=[
                 OpenApiExample(
@@ -154,7 +185,6 @@ USER_VIEW = extend_schema(
         )
     }
 )
-
 USER_LOGOUT = extend_schema(
     tags=['User Authentication'],
     summary=_('Logout account'),
@@ -164,6 +194,7 @@ USER_LOGOUT = extend_schema(
             description=_('Account logged out successfully'),
         ),
         500: OpenApiResponse(
+            response=SchemaResponseSerializer,
             description=_('Failed to logout of the account'),
             examples=[
                 OpenApiExample(
@@ -178,14 +209,13 @@ USER_LOGOUT = extend_schema(
         )
     }
 )
-
 USER_CHANGE_PASSWORD = extend_schema(tags=['User Authentication'])
-
 USER_RESET_PASSWORD_VALIDATE_TOKEN = extend_schema(
     tags=['User Authentication'],
     summary=_('Password reset token verification'),
     responses={
         200: OpenApiResponse(
+            response=PasswordResetResponse,
             description=_('Password reset token is valid'),
             examples=[
                 OpenApiExample(
@@ -197,6 +227,7 @@ USER_RESET_PASSWORD_VALIDATE_TOKEN = extend_schema(
         ),
         404: OpenApiResponse(
             description=_('Password reset token is invalid'),
+            response=PasswordResetErrorResponse,
             examples=[
                 OpenApiExample(
                     name=_('Token is invalid'),
@@ -207,12 +238,12 @@ USER_RESET_PASSWORD_VALIDATE_TOKEN = extend_schema(
         )
     }
 )
-
 USER_RESET_PASSWORD_CONFIRM = extend_schema(
     tags=['User Authentication'],
     summary=_('Confirm password reset'),
     responses={
         200: OpenApiResponse(
+            response=PasswordResetResponse,
             description=_('Password reset successfully'),
             examples=[
                 OpenApiExample(
@@ -223,6 +254,7 @@ USER_RESET_PASSWORD_CONFIRM = extend_schema(
             ]
         ),
         404: OpenApiResponse(
+            PasswordResetResponse,
             description=_('Password reset failed'),
             examples=[
                 OpenApiExample(
@@ -234,12 +266,12 @@ USER_RESET_PASSWORD_CONFIRM = extend_schema(
         )
     }
 )
-
 USER_RESET_PASSWORD_REQUEST_TOKEN = extend_schema(
     tags=['User Authentication'],
     summary=_('Password reset request'),
     responses={
         200: OpenApiResponse(
+            response=PasswordResetResponse,
             description=_('Submit password reset form'),
             examples=[
                 OpenApiExample(
@@ -251,21 +283,12 @@ USER_RESET_PASSWORD_REQUEST_TOKEN = extend_schema(
         )
     }
 )
-
 USER_SEND_EMAIL_RESTORE_ACCOUNT = extend_schema(tags=['User Authentication'])
-
 USER_RESTORE_ACCOUNT = extend_schema(tags=['User Authentication'])
-
 USER_FOLLOWING = extend_schema(tags=['User Followings'])
-
 USER_FOLLOWING_BY_ID = extend_schema(tags=['User Followings'])
-
 USER_PLAYLIST = extend_schema(tags=['User Playlists'])
-
 USER_PLAYLIST_BY_ID = extend_schema(tags=['User Playlists'])
-
 USER_PLAYLIST_TRACK_BY_ID = extend_schema(tags=['User Playlists'])
-
 USER_PLAYLIST_TRACK = extend_schema(tags=['User Playlists'])
-
 USER_LIKED_SONGS = extend_schema(tags=['User Liked Songs'])

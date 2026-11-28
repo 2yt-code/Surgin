@@ -36,13 +36,6 @@ class Membership(BaseModel, AbstractUser):
         null=True,
         blank=True
     )
-    liked_songs = models.ManyToManyField(
-        TrackPreference,
-        verbose_name=_('liked songs'),
-        related_name='user_liked',
-        related_query_name='user_liked',
-        blank=True
-    )
     language = CountryField(
         verbose_name=_('language'),
         help_text=_('Required language. Select your country'),

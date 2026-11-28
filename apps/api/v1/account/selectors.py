@@ -5,7 +5,7 @@ from apps.api.v1.account.models import Device, FingerPrint
 from apps.api.v1.core.album.models import Album
 from apps.api.v1.core.artist.models import Artist, ArtistFollow
 from apps.api.v1.core.playlist.models import Playlist
-from apps.api.v1.core.track.models import Track, TrackCredit
+from apps.api.v1.core.track.models import Track, TrackCredit, TrackPreference
 
 
 User = get_user_model()
@@ -122,4 +122,8 @@ def get_user_by_all_objects_method(**kwargs):
         obj = User.all_objects.get(**kwargs)
     except User.DoesNotExist:
         return None
+    return obj
+
+def get_track_preference_by_filter_method(**kwargs):
+    obj = TrackPreference.objects.filter(**kwargs)
     return obj

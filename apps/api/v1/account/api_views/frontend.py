@@ -60,6 +60,7 @@ from apps.api.v1.account.services import (
     user_activation_account,
     user_add_track_playlist,
     user_change_password,
+    user_liked_track,
     user_logout,
     user_restore_account
 )
@@ -270,8 +271,9 @@ class UserPlaylistTrackView(views.APIView):
         return Response(status=status.HTTP_200_OK)
         
 @USER_LIKED_SONGS
-class UserLikedSongsView(views.APIView):
+class UserLikedTrackView(views.APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
     def get(self, request):
-        pass
+        data = user_liked_track(request.user)
+        return data

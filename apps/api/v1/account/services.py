@@ -14,6 +14,7 @@ import uuid
 
 from apps.api.v1.account.paginations import UserPagination
 from apps.api.v1.account.models import Device
+from apps.api.v1.core.track.serializers import TrackPreferenceSerializer, TrackSerializer
 from apps.api.v1.account.selectors import (
     create_device, 
     create_fingerprint, 
@@ -27,6 +28,7 @@ from apps.api.v1.account.selectors import (
     get_or_create_blacklisted_token,
     get_outstanding_token, 
     get_playlist,
+    get_track_preference_by_filter_method,
     get_user,
     get_user_by_all_objects_method
 )
@@ -506,3 +508,10 @@ def user_restore_account(uidb64, token):
             detail=_('Invalid link or expiration time has passed'),
             code='invalid_link'
         )
+
+def user_liked_track(user):
+    obj = get_track_preference_by_filter_method(liked=user)
+    track_preference_serializer = TrackPreferenceSerializer(instance=obj, many=True)
+    track_serializer = TrackSerializer(instance=track_preference_serializer.data, many=True)
+    return track_serializer.data
+    
