@@ -313,15 +313,7 @@ class UserLogoutView(views.APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
     def post(self, request):
-        is_valid_logout = user_logout(request)
-        if not is_valid_logout:
-            return Response(
-                dict(
-                    detail=_('Logout unsuccessful'),
-                    code='logout_unsuccessful'
-                ), status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
-
+        user_logout(request)
         response = Response(status=status.HTTP_204_NO_CONTENT)
         clear_auth_cookie(response=response)
         return response
