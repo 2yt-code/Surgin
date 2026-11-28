@@ -41,6 +41,11 @@ from apps.api.v1.account.serializers import (
     UserPlaylistTrackByIDCreateSerializer, 
     UserPlaylistsRetrieveSerializer
 )
+from apps.api.v1.account.execptions import (
+    NotFoundExecption,
+    ServerExecption,
+    ValidationExecption
+)
 import utils
 
 
@@ -299,7 +304,7 @@ def create_user_following(request: Request):
     serializer.is_valid(raise_exception=True)
     artist = get_artist(pk=serializer.validated_data.get('artist_id'))
     if not artist:
-        raise exceptions.NotFound(
+        raise NotFoundExecption(
             detail=_('Artist not found'),
             code='not_found'
         )
@@ -317,7 +322,7 @@ def delete_user_following(request: Request, id: str):
         artist=artist
     )
     if not artist or not artist_follow:
-        raise exceptions.NotFound(
+        raise NotFoundExecption(
             detail=_('Artist not found'),
             code='not_found'
         )
@@ -348,7 +353,7 @@ def get_user_playlist_by_id(id: str):
     playlist_id = check_id_format(id)  
     playlist = get_playlist(pk=playlist_id)
     if not playlist:
-        raise exceptions.NotFound(
+        raise NotFoundExecption(
             detail=_('Playlist not found'),
             code='not_found'
         )
@@ -360,7 +365,7 @@ def delete_user_playlist_by_id(id: str):
     playlist_id = check_id_format(id)
     playlist = get_playlist(pk=playlist_id)
     if not playlist:
-        raise exceptions.NotFound(
+        raise NotFoundExecption(
             detail=_('Playlist not found'),
             code='not_found'
         )
@@ -370,7 +375,7 @@ def update_user_playlist_by_id(request: Request, id: str):
     playlist_id = check_id_format(id)
     playlist = get_playlist(pk=playlist_id)
     if not playlist:
-        raise exceptions.NotFound(
+        raise NotFoundExecption(
             detail=_('Playlist not found'),
             code='not_found'
         )
@@ -387,7 +392,7 @@ def delete_user_playlist_track_by_id(playlist_id, track_id):
     playlist = get_playlist(pk=playlist_id)
     track = get_track(pk=track_id)
     if not playlist or not track:
-        raise exceptions.NotFound(
+        raise NotFoundExecption(
             detail=_('Playlist or track not found'),
             code='not_found'
         )
@@ -426,14 +431,17 @@ def user_logout(request: Request):
         ).delete()
 
     except:
-        return False
+        raise ServerExecption(
+            detail=_('Logout unsuccessful'),
+            code='logout_unsuccessful'
+        )
 
 def user_activation_account(uidb64, token):
     try:
         uid = urlsafe_base64_decode(uidb64).decode()
         user = get_user(pk=uid)
     except:
-        raise exceptions.ValidationError(
+        raise ValidationExecption(
             detail=_('Invalid link or expiration time has passed'),
             code='invalid_link'
         )
@@ -443,7 +451,7 @@ def user_activation_account(uidb64, token):
         user.save(update_fields=['is_active'])
         
     else:
-        raise exceptions.ValidationError(
+        raise ValidationExecption(
             detail=_('Invalid link or expiration time has passed'),
             code='invalid_link'
         )
@@ -452,7 +460,7 @@ def user_add_track_playlist(request, playlist_id):
     playlist_id = check_id_format(playlist_id)
     playlist = get_playlist(pk=playlist_id)
     if not playlist:
-        raise exceptions.NotFound(
+        raise NotFoundExecption(
             detail=_('Playlist not found'),
             code='not_found'
         )
@@ -463,7 +471,7 @@ def user_add_track_playlist(request, playlist_id):
 def send_restore_account_email(email):
     user = get_user_by_all_objects_method(email=email)
     if not user:
-        raise exceptions.NotFound(
+        raise NotFoundExecption(
             detail=_('User not found in the archive data'),
             code='not_found'
         )
@@ -484,7 +492,7 @@ def user_restore_account(uidb64, token):
         uid = urlsafe_base64_decode(uidb64).decode()
         user = get_user_by_all_objects_method(pk=uid)
     except:
-        raise exceptions.ValidationError(
+        raise ValidationExecption(
             detail=_('Invalid link or expiration time has passed'),
             code='invalid_link'
         )
@@ -494,7 +502,7 @@ def user_restore_account(uidb64, token):
         user.save(update_fields=['deleted'])
         
     else:
-        raise exceptions.ValidationError(
+        raise ValidationExecption(
             detail=_('Invalid link or expiration time has passed'),
             code='invalid_link'
         )
