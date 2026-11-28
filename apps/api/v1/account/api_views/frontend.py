@@ -6,11 +6,6 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.views import TokenViewBase
 from rest_framework_simplejwt.exceptions import TokenError, InvalidToken
 from rest_framework_simplejwt.settings import api_settings
-from drf_spectacular.utils import (
-    extend_schema,
-    OpenApiResponse,
-    OpenApiExample
-)
 from django_rest_passwordreset.views import (
     ResetPasswordValidateToken,
     ResetPasswordConfirm, 
@@ -20,19 +15,32 @@ from rest_framework import (
     status,
     generics,
     permissions,
-    views,
+    views
 )
 
-from apps.api.v1.account.swaggers import (
-    SchemaResponseSerializer,
-    TokenObtainPairResponseSerializer,
-    TokenRefreshResponseSerializer,
-    UserResponseSerializer,
-    PasswordResetResponse,
-    PasswordResetErrorResponse
+from apps.api.v1.account.schemas import (
+    LOGIN_SCHEMA, 
+    TOKEN_REFRESH, 
+    USER_ACTIVATION, 
+    USER_CHANGE_PASSWORD, 
+    USER_FOLLOWING, 
+    USER_FOLLOWING_BY_ID, 
+    USER_LIKED_SONGS, 
+    USER_LOGOUT, 
+    USER_PLAYLIST, 
+    USER_PLAYLIST_BY_ID, 
+    USER_PLAYLIST_TRACK, 
+    USER_PLAYLIST_TRACK_BY_ID, 
+    USER_REGISTER, 
+    USER_RESET_PASSWORD_CONFIRM, 
+    USER_RESET_PASSWORD_REQUEST_TOKEN, 
+    USER_RESET_PASSWORD_VALIDATE_TOKEN, 
+    USER_RESTORE_ACCOUNT,
+    USER_SEND_EMAIL_RESTORE_ACCOUNT, 
+    USER_VIEW
 )
 from apps.api.v1.account.selectors import (
-    get_device, 
+    get_device,
     get_user_all
 )
 from apps.api.v1.account.services import (
@@ -58,8 +66,6 @@ from apps.api.v1.account.services import (
 from apps.api.v1.account.serializers import (
     RegisterSerializer,
     UserSerializer,
-    CustomTokenObtainPairSerializer,
-    CustomTokenRefreshSerializer,
     UserActivationAccountSerializer,
     UserSendEmailRestoreAccountSerializer,
     UserRestoreAccountSerializer
@@ -68,50 +74,19 @@ from apps.api.v1.account.serializers import (
 
 User = get_user_model()
 
-@extend_schema(
-    tags=['User Authentication'],
-    summary=_('Login to your account'),
-    description=_('Authenticates the user and validates their device and fingerprint before issuing access and refresh tokens'),
-    request=CustomTokenObtainPairSerializer,
-    responses={
-        200: OpenApiResponse(
-            response=TokenObtainPairResponseSerializer,
-            description=_('Login successful'),
-            examples=[
-                OpenApiExample(
-                    name=_('Login successful'),
-                    value=dict(
-                        access='access_token',
-                        refresh='refresh_token'
-                    ),
-                    response_only=True
-                )
-            ]
-        ),
-        401: OpenApiResponse(
-            response=SchemaResponseSerializer, 
-            description=_('Login failed'),
-            examples=[
-                OpenApiExample(
-                    name=_('No active user account found'),
-                    value=dict(
-                        detail=_('Login failed'),
-                        code='no_active_account'
-                    ),
-                    response_only=True
-                ),
-                OpenApiExample(
-                    name=_('Login failed'),
-                    value=dict(
-                        detail=_('Login failed'),
-                        code='login_failed'
-                    ),
-                    response_only=True
-                )
-            ]
-        ),
-    }
-)   
+@USER_RESET_PASSWORD_VALIDATE_TOKEN
+class CustomResetPasswordValidateTokenView(ResetPasswordValidateToken):
+    pass
+
+@USER_RESET_PASSWORD_CONFIRM
+class CustomResetPasswordConfirmView(ResetPasswordConfirm):
+    pass
+
+@USER_RESET_PASSWORD_REQUEST_TOKEN
+class CustomResetPasswordRequestTokenView(ResetPasswordRequestToken):
+    pass
+
+@LOGIN_SCHEMA
 class CustomTokenObtainPairView(TokenViewBase):
     _serializer_class = api_settings.TOKEN_OBTAIN_SERIALIZER
 
@@ -140,41 +115,7 @@ class CustomTokenObtainPairView(TokenViewBase):
         )
         return response
 
-@extend_schema(
-    tags=['User Authentication'],
-    summary=_('Reset access token'),
-    description=_('Updates an expired access token using a valid refresh token'),
-    request=CustomTokenRefreshSerializer,
-    responses={
-        200: OpenApiResponse(
-            response=TokenRefreshResponseSerializer,
-            description=_('Token reset completed successfully'),
-            examples=[
-                OpenApiExample(
-                    name=_('Token updated successfully'),
-                    value=dict(
-                        access=_('access_token'),
-                    ),
-                    response_only=True
-                )
-            ]
-        ),
-        401: OpenApiResponse(
-            response=SchemaResponseSerializer,
-            description=_('Token reset failed'),
-            examples=[
-                OpenApiExample(
-                    name=_('Invalid refresh token'),
-                    value=dict(
-                        detail=_('Token is invalid or expired'),
-                        code=_('token_not_valid')
-                    ),
-                    response_only=True
-                )
-            ]
-        )
-    }
-)
+@TOKEN_REFRESH
 class CustomTokenRefreshView(TokenViewBase):
     throttle_classes = (UserRateThrottle,)
     _serializer_class = api_settings.TOKEN_REFRESH_SERIALIZER
@@ -192,31 +133,7 @@ class CustomTokenRefreshView(TokenViewBase):
 
         return response
 
-@extend_schema(
-    tags=['User Authentication'],
-    summary=_('Create an account'),
-    description=_('It creates a new user account using the provided registration information'),
-    request=RegisterSerializer,
-    responses={
-        201: OpenApiResponse(
-            description=_('Registration completed successfully'),
-        ),
-        500: OpenApiResponse(
-            response=SchemaResponseSerializer,
-            description=_('Registration was unsuccessful'),
-            examples=[
-                OpenApiExample(
-                    name=_('Account registration failed'),
-                    value=dict(
-                        detail=_('Registration was unsuccessful'),
-                        code='registration_failed'
-                    ),
-                    response_only=True
-                )
-            ]
-        )
-    }
-)
+@USER_REGISTER
 class UserRegisterView(generics.CreateAPIView):
     queryset = get_user_all()
     serializer_class = RegisterSerializer
@@ -227,8 +144,8 @@ class UserRegisterView(generics.CreateAPIView):
         serializer.save()
         return Response(status=status.HTTP_201_CREATED)
 
-@extend_schema(tags=['User Authentication'])
-class UserActivationAccount(views.APIView):
+@USER_ACTIVATION
+class UserActivationAccountView(views.APIView):
     def post(self, request):
         serializer = UserActivationAccountSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -237,46 +154,8 @@ class UserActivationAccount(views.APIView):
             token=serializer.validated_data.get('token'),
         )
         return Response(status=status.HTTP_200_OK)
-    
-@extend_schema(
-    tags=['User Information'],
-    summary=_('User account information'),
-    description=_('Retrieves, Updates the authenticated users information'),
-    request=UserSerializer,
-    responses={
-        200: OpenApiResponse(
-            response=UserResponseSerializer,
-            description=_('User information was successfully retrieved'),
-            examples=[
-                OpenApiExample(
-                    name=_('Successful retrieval of user account information'),
-                    value=dict(
-                        first_name='user_firstname',
-                        last_name='user_lastname',
-                        username='user_username',
-                        email='user_email',
-                        premium='user_premium'
-                    ),
-                    response_only=True
-                )
-            ]
-        ),
-        401: OpenApiResponse(
-            response=SchemaResponseSerializer,
-            description=_('Failed to retrieve user information'),
-            examples=[
-                OpenApiExample(
-                    name=_('Failed to retrieve user account information'),
-                    value=dict(
-                        detail=_('Authentication credentials were not provided.'),
-                        code='not_authenticated'
-                    ),
-                    response_only=True
-                )
-            ]
-        )
-    }
-)
+
+@USER_VIEW
 class UserView(generics.RetrieveUpdateAPIView):
     permission_classes = (permissions.IsAuthenticated,)
     queryset = get_user_all()
@@ -285,30 +164,7 @@ class UserView(generics.RetrieveUpdateAPIView):
     def get_object(self):
         return self.request.user
 
-@extend_schema(
-    tags=['User Authentication'],
-    summary=_('Logout account'),
-    description=_('Invalidates the current refresh token and securely logs the user out'),
-    responses={
-        204: OpenApiResponse(
-            description=_('Account logged out successfully'),
-        ),
-        500: OpenApiResponse(
-            response=SchemaResponseSerializer,
-            description=_('Failed to logout of the account'),
-            examples=[
-                OpenApiExample(
-                    name=_('Account logout failed'),
-                    value=dict(
-                        detail=_('Logging out failed'),
-                        code='logout_failed'
-                    ),
-                    response_only=True
-                )
-            ]
-        )
-    }
-)
+@USER_LOGOUT
 class UserLogoutView(views.APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
@@ -318,106 +174,24 @@ class UserLogoutView(views.APIView):
         clear_auth_cookie(response=response)
         return response
 
-@extend_schema(tags=['User Authentication'])
+@USER_CHANGE_PASSWORD
 class UserChangePasswordView(views.APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
     def patch(self, request):
         user_change_password(request)
         return Response(status=status.HTTP_200_OK)
-    
-@extend_schema(
-    tags=['User Authentication'],
-    summary=_('Password reset token verification'),
-    responses={
-        200: OpenApiResponse(
-            response=PasswordResetResponse,
-            description=_('Password reset token is valid'),
-            examples=[
-                OpenApiExample(
-                    name=_('Token is valid'),
-                    value=dict(status='OK'),
-                    response_only=True
-                )
-            ]
-        ),
-        404: OpenApiResponse(
-            response=PasswordResetErrorResponse,
-            description=_('Password reset token is invalid'),
-            examples=[
-                OpenApiExample(
-                    name=_('Token is invalid'),
-                    value=dict(detail='The OTP password entered is not valid. Please check and try again.'),
-                    response_only=True
-                )
-            ]
-        )
-    }
-)
-class CustomResetPasswordValidateToken(ResetPasswordValidateToken):
-    pass
 
-@extend_schema(
-    tags=['User Authentication'],
-    summary=_('Confirm password reset'),
-    responses={
-        200: OpenApiResponse(
-            response=PasswordResetResponse,
-            description=_('Password reset successfully'),
-            examples=[
-                OpenApiExample(
-                    name=_('Password reset successful'),
-                    value=dict(status='OK'),
-                    response_only=True
-                )
-            ]
-        ),
-        404: OpenApiResponse(
-            response=PasswordResetErrorResponse,
-            description=_('Password reset failed'),
-            examples=[
-                OpenApiExample(
-                    name=_('Password reset failed'),
-                    value=dict(detail='The OTP password entered is not valid. Please check and try again.'),
-                    response_only=True
-                )
-            ]
-        )
-    }
-)
-class CustomResetPasswordConfirm(ResetPasswordConfirm):
-    pass
-
-@extend_schema(
-    tags=['User Authentication'],
-    summary=_('Password reset request'),
-    responses={
-        200: OpenApiResponse(
-            response=PasswordResetResponse,
-            description=_('Submit password reset form'),
-            examples=[
-                OpenApiExample(
-                    name=_('Password reset form submitted successfully'),
-                    value=dict(status='OK'),
-                    response_only=True
-                )
-            ]
-        )
-    }
-)
-class CustomResetPasswordRequestToken(ResetPasswordRequestToken):
-    pass
-
-@extend_schema(tags=['User Authentication'])
-class UserSendEmailRestoreAccount(views.APIView):    
+@USER_SEND_EMAIL_RESTORE_ACCOUNT
+class UserSendEmailRestoreAccountView(views.APIView):    
     def post(self, request):
         serializer = UserSendEmailRestoreAccountSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         send_restore_account_email(email=serializer.validated_data.get('email'))
         return Response(status=status.HTTP_200_OK)
-    
-@extend_schema(tags=['User Authentication'])
-class UserRestoreAccount(views.APIView):
+
+@USER_RESTORE_ACCOUNT
+class UserRestoreAccountView(views.APIView):
     def post(self, request):
         serializer = UserRestoreAccountSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -427,7 +201,7 @@ class UserRestoreAccount(views.APIView):
         )
         return Response(status=status.HTTP_200_OK)
 
-@extend_schema(tags=['User Followings'])
+@USER_FOLLOWING
 class UserFollowingView(views.APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
@@ -439,7 +213,7 @@ class UserFollowingView(views.APIView):
         create_user_following(request)
         return Response(status=status.HTTP_200_OK)
 
-@extend_schema(tags=['User Followings'])
+@USER_FOLLOWING_BY_ID
 class UserFollowingByIDView(views.APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
@@ -447,7 +221,7 @@ class UserFollowingByIDView(views.APIView):
         delete_user_following(request, artist_id)
         return Response(status=status.HTTP_200_OK)
 
-@extend_schema(tags=['User Playlists'])
+@USER_PLAYLIST
 class UserPlaylistView(views.APIView):
     permission_classes = (permissions.IsAuthenticated,)
     
@@ -459,7 +233,7 @@ class UserPlaylistView(views.APIView):
         create_user_playlist(request)
         return Response(status=status.HTTP_201_CREATED)
     
-@extend_schema(tags=['User Playlists'])
+@USER_PLAYLIST_BY_ID
 class UserPlaylistByIDView(views.APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
@@ -479,7 +253,7 @@ class UserPlaylistByIDView(views.APIView):
         data = update_user_playlist_by_id(request, playlist_id)
         return Response(data)
     
-@extend_schema(tags=['User Playlists'])
+@USER_PLAYLIST_TRACK_BY_ID
 class UserPlaylistTrackByIDView(views.APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
@@ -487,7 +261,7 @@ class UserPlaylistTrackByIDView(views.APIView):
         delete_user_playlist_track_by_id(playlist_id, track_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
     
-@extend_schema(tags=['User Playlists'])
+@USER_PLAYLIST_TRACK
 class UserPlaylistTrackView(views.APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
@@ -495,7 +269,7 @@ class UserPlaylistTrackView(views.APIView):
         user_add_track_playlist(request, playlist_id)
         return Response(status=status.HTTP_200_OK)
         
-@extend_schema(tags=['User Liked Songs'])
+@USER_LIKED_SONGS
 class UserLikedSongsView(views.APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
