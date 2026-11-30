@@ -380,7 +380,11 @@ def update_user_playlist_by_id(request: Request, id: str):
             code='not_found'
         )
         
-    serializer = UserPlaylistByIDUpdateSerializer(data=request.data)
+    serializer = UserPlaylistByIDUpdateSerializer(
+        instance=playlist, 
+        data=request.data, 
+        partial=True
+    )
     serializer.is_valid(raise_exception=True)
     serializer.save()
     return serializer.validated_data
@@ -413,6 +417,12 @@ def send_activation_email(user):
 def user_change_password(request: Request):
     serializer = ChangePasswordSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
+    if serializer.validated_data.get('old_password') != request.user.password:
+        raise ValidationExecption(
+            detail=_('The old password does not match the registered password'),
+            code='do_not_match_old_password'
+        )
+    
     request.user.set_password(serializer.validated_data.get('new_password'))
     request.user.save(update_fields=['password'])
 
@@ -506,3 +516,4 @@ def user_restore_account(uidb64, token):
             detail=_('Invalid link or expiration time has passed'),
             code='invalid_link'
         )
+
