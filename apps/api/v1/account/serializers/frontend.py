@@ -15,6 +15,7 @@ from rest_framework_simplejwt.serializers import (
 )
 
 from apps.api.v1.account.constants import RESERVED_NAMES
+from apps.api.v1.account.selectors import get_fingerprint
 from apps.api.v1.core.artist.serializers import ArtistBasicInformationSerializer
 from apps.api.v1.core.playlist.models import Playlist
 from apps.api.v1.core.track.serializers import TrackBasicInformationSerializer
@@ -60,19 +61,22 @@ class CustomTokenRefreshSerializer(TokenRefreshSerializer):
     def validate(self, attrs):
         from apps.api.v1.account.services import (
             get_refresh_token, 
-            check_fingerprint, 
+            check_fingerprint,
             get_device_id
         )
 
         request = self.context.get('request')
+        device_id = get_device_id(request)
+        key = utils.fingerprint.scheme_key(request)
+        fingerprint = get_fingerprint(
+            device__pk=device_id,
+            key=key
+        )    
         refresh_token = get_refresh_token(request)
         if not refresh_token:
             refresh_token = attrs.get('refresh')
 
-        fingerprint = check_fingerprint(
-            request, 
-            device_id=get_device_id(request)
-        )
+        fingerprint = check_fingerprint(request)
         if not fingerprint: 
             raise exceptions.AuthenticationFailed(
                 detail=_('Token is invalid or expired'),
@@ -111,6 +115,7 @@ class UserRegisterSerializer(serializers.ModelSerializer):
             'username', 
             'email', 
             'password',
+            'avatar',
             'language',
             'confirm_password'
             ]
@@ -141,7 +146,7 @@ class UserRegisterSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         from apps.api.v1.account.services import create_user_account
-        
+
         user = create_user_account(**validated_data)
         return user
     
