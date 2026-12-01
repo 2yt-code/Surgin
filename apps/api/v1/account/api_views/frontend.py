@@ -270,7 +270,7 @@ class UserPlaylistTrackView(views.APIView):
         return Response(status=status.HTTP_200_OK)
         
 @USER_LIKED_SONGS
-class UserLikedSongsView(views.APIView):
+class UserLikedTrackView(views.APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
     def get(self, request):
