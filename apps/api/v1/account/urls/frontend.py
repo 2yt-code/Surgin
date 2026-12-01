@@ -33,32 +33,32 @@ authentication_urls = [
     ),
     path(
         'auth/password-reset/', 
-        api_views.CustomResetPasswordRequestToken.as_view(), 
+        api_views.CustomResetPasswordRequestTokenView.as_view(), 
         name='reset-password-validate'
     ),
     path(
         'auth/password-reset/confirm/', 
-        api_views.CustomResetPasswordConfirm.as_view(), 
+        api_views.CustomResetPasswordConfirmView.as_view(), 
         name='reset-password-confirm'
     ),
     path(
         'auth/password-reset/validate-token/', 
-        api_views.CustomResetPasswordValidateToken.as_view(), 
+        api_views.CustomResetPasswordValidateTokenView.as_view(), 
         name='reset-password-validate'
     ),
     path(
-        'auth/activate/<str:uidb64>/<str:token>/',
-        api_views.UserActivationAccount.as_view(),
+        'auth/activate/',
+        api_views.UserActivationAccountView.as_view(),
         name='user-activate-account'
     ),
     path(
         'auth/restore/',
-        api_views.UserSendEmailRestoreAccount.as_view(),
+        api_views.UserSendEmailRestoreAccountView.as_view(),
         name='user-send-email-restore-account'
     ),
     path(
         'auth/restore/confirm/',
-        api_views.UserRestoreAccount.as_view(),
+        api_views.UserRestoreAccountView.as_view(),
         name='user-restore-account'
     )
 ]
@@ -99,9 +99,9 @@ user_urls = [
         name='user-playlist-by-id-account'
     ),
     path(
-        'user/liked-song/',
-        api_views.UserLikedSongsView.as_view(),
-        name='user-liked-songs-account'
+        'user/liked-track/',
+        api_views.UserLikedTrackView.as_view(),
+        name='user-liked-track-account'
     )
 ]
 
