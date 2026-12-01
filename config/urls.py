@@ -19,6 +19,7 @@ version_1 = i18n_patterns(
 
 urlpatterns = [] + i18n_urls + version_1
 
+# TODO
 if settings.DEBUG:
     urlpatterns += static(
     settings.MEDIA_URL, 
