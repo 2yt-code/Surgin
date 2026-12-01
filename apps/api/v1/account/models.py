@@ -45,6 +45,14 @@ class Membership(BaseModel, AbstractUser):
         _('premium'), 
         default=False
     )
+    avatar = models.ImageField(
+        _('avatar'),
+        upload_to='user_avatar/',
+        width_field=512,
+        height_field=512,
+        blank=True,
+        null=True
+    )
     objects = UserActiveManager()
     all_objects = models.Manager()
 
