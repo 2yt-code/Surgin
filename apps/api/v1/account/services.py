@@ -13,7 +13,7 @@ from rest_framework.response import Response
 import uuid
 
 from apps.api.v1.account.paginations import UserPagination
-from apps.api.v1.account.models import Device
+from apps.api.v1.account.models import Device, FingerPrint
 from apps.api.v1.account.selectors import (
     create_device, 
     create_fingerprint, 
@@ -32,7 +32,7 @@ from apps.api.v1.account.selectors import (
 )
 from apps.api.v1.account.selectors import get_track
 from apps.api.v1.account.serializers import (
-    ChangePasswordSerializer,
+    UserChangePasswordSerializer,
     UserFollowingsCreateSerializer, 
     UserFollowingsRetrieveSerializer, 
     UserPlaylistByIDRetrieveSerializer, 
@@ -94,6 +94,42 @@ def get_client_ip(request: Request):
         ip = request.META.get('REMOTE_ADDR')
     return ip
 
+def trust_score_tracker(obj: FingerPrint, status: str): # TODO
+    match status:
+        # invalid or failed section
+        case 'login_failed':
+            obj.trust_score -= 0.5
+        case 'access_token_invalid':
+            obj.trust_score -= 0.1
+        case 'refresh_token_invalid':
+            obj.trust_score -= 0.3
+        case 'delete_account_failed':
+            obj.trust_score -= 2
+        case 'change_password_failed':
+            obj.trust_score -= 1.5
+        case 'logout_failed':
+            obj.trust_score -= 1
+        case 'check_fingerprint_failed':
+            obj.trust_score -= 0.3
+
+        # valid or success section
+        case 'login_success':
+            obj.trust_score += 0.5
+        case 'access_token_valid':
+            obj.trust_score += 0.1
+        case 'refresh_token_valid':
+            obj.trust_score += 0.3
+        case 'delete_account_success':
+            obj.trust_score += 2
+        case 'change_password_success':
+            obj.trust_score += 1.5
+        case 'logout_success':
+            obj.trust_score += 1
+        case 'check_fingerprint_success':
+            obj.trust_score += 0.3
+
+    obj.save(update_fields=['trust_score'])
+
 def set_access_token(response: Response, access_token: str):
     response.set_cookie(
         key='access_token',
@@ -139,7 +175,7 @@ def set_auth_cookies(
 @transaction.atomic
 def check_login_process(request: Request, *args, **kwargs):
     try:
-        device_id = kwargs.get('device_id')
+        device_id = get_device_id(request)
         key = utils.fingerprint.scheme_key(request)
         fingerprint_model = get_fingerprint(
             device__pk=device_id,
@@ -170,14 +206,14 @@ def check_login_process(request: Request, *args, **kwargs):
         return True
     except:
         if fingerprint_model:
-            fingerprint_model.trust_score -= 1
+            trust_score_tracker(fingerprint_model, status='login_failed')
             fingerprint_model.save(update_fields=['trust_score'])
         return False
 
 @transaction.atomic
 def check_fingerprint(request: Request, *args, **kwargs):
     try:
-        device_id = kwargs.get('device_id')
+        device_id = get_device_id(request)
         key = utils.fingerprint.scheme_key(request)
         fingerprint_model = get_fingerprint(
             device__pk=device_id,
@@ -202,7 +238,7 @@ def check_fingerprint(request: Request, *args, **kwargs):
         return True
     except:
         if fingerprint_model:
-            fingerprint_model.trust_score -= 1
+            trust_score_tracker(fingerprint_model, status='check_fingerprint_failed')
             fingerprint_model.save(update_fields=['trust_score'])
         return False
 
@@ -233,8 +269,8 @@ def login_account(
             
             if device_id:
                 if not fingerprint.device.pk == device_id:
-                    fingerprint.trust_score -= 1
-                    fingerprint.save(update_fields=['trust_score'])
+                    if fingerprint:
+                        trust_score_tracker(fingerprint, status='login_failed')
                     raise exceptions.AuthenticationFailed(
                         detail=CustomTokenObtainSerializer.default_error_messages['login_failed'],
                         code='login_failed'
@@ -250,8 +286,8 @@ def login_account(
                 device_id=data.get('device_id')
             )
             if not login_valid: 
-                fingerprint.trust_score -= 1
-                fingerprint.save(update_fields=['trust_score'])
+                if fingerprint:
+                    trust_score_tracker(fingerprint, status='login_failed')
                 raise exceptions.AuthenticationFailed(
                     detail=CustomTokenObtainSerializer.default_error_messages['login_failed'],
                     code='login_failed'
@@ -270,15 +306,17 @@ def login_account(
                 )
                 data['device_id'] = device_model.pk
             except:
-                fingerprint.trust_score -= 1
-                fingerprint.save(update_fields=['trust_score'])
+                if fingerprint:
+                    trust_score_tracker(fingerprint, status='login_failed')
                 raise exceptions.AuthenticationFailed(
                     detail=CustomTokenObtainSerializer.default_error_messages['login_failed'],
                     code='login_failed'
                 )
+        if fingerprint:
+            trust_score_tracker(fingerprint, status='login_success')
         return data
 
-def create_user_account(data):
+def create_user_account(**data):
     data.pop('confirm_password')
     user = create_user(**data)
     user.set_password(data.get('password'))
@@ -415,9 +453,18 @@ def send_activation_email(user):
     )
 
 def user_change_password(request: Request):
-    serializer = ChangePasswordSerializer(data=request.data)
+    device_id = get_device_id(request)
+    key = utils.fingerprint.scheme_key(request)
+    fingerprint = get_fingerprint(
+        device__pk=device_id,
+        key=key
+    )    
+    serializer = UserChangePasswordSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     if serializer.validated_data.get('old_password') != request.user.password:
+        if fingerprint:
+            trust_score_tracker(fingerprint, status='change_password_failed')
+
         raise ValidationExecption(
             detail=_('The old password does not match the registered password'),
             code='do_not_match_old_password'
@@ -425,9 +472,17 @@ def user_change_password(request: Request):
     
     request.user.set_password(serializer.validated_data.get('new_password'))
     request.user.save(update_fields=['password'])
+    
+    if fingerprint:
+        trust_score_tracker(fingerprint, status='change_password_success')
 
 def user_logout(request: Request):
+    device_id = get_device_id(request)
     key = utils.fingerprint.scheme_key(request)
+    fingerprint = get_fingerprint(
+        device__pk=device_id,
+        key=key
+    )    
     try:
         outstanding_tokens = get_outstanding_token(
             user=request.user
@@ -440,7 +495,12 @@ def user_logout(request: Request):
             fingerprint__key=key
         ).delete()
 
+        if fingerprint:
+            trust_score_tracker(fingerprint, status='logout_success')
+
     except:
+        if fingerprint:
+            trust_score_tracker(fingerprint, status='logout_failed')
         raise ServerExecption(
             detail=_('Logout unsuccessful'),
             code='logout_unsuccessful'
@@ -516,4 +576,3 @@ def user_restore_account(uidb64, token):
             detail=_('Invalid link or expiration time has passed'),
             code='invalid_link'
         )
-
