@@ -11,7 +11,7 @@ from django_countries.fields import CountryField
 from apps.api.v1.account.serializers.frontend import (
     CustomTokenObtainPairSerializer, 
     CustomTokenRefreshSerializer,
-    RegisterSerializer,
+    UserRegisterSerializer,
     UserSerializer
 )
 
@@ -124,7 +124,7 @@ USER_REGISTER = extend_schema(
     tags=['User Authentication'],
     summary=_('Create an account'),
     description=_('It creates a new user account using the provided registration information'),
-    request=RegisterSerializer,
+    request=UserRegisterSerializer,
     responses={
         201: OpenApiResponse(
             description=_('Registration completed successfully'),
