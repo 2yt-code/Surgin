@@ -64,7 +64,7 @@ from apps.api.v1.account.services import (
     user_restore_account
 )
 from apps.api.v1.account.serializers import (
-    RegisterSerializer,
+    UserRegisterSerializer,
     UserSerializer,
     UserActivationAccountSerializer,
     UserSendEmailRestoreAccountSerializer,
@@ -136,10 +136,10 @@ class CustomTokenRefreshView(TokenViewBase):
 @USER_REGISTER
 class UserRegisterView(generics.CreateAPIView):
     queryset = get_user_all()
-    serializer_class = RegisterSerializer
+    serializer_class = UserRegisterSerializer
     
     def post(self, request):
-        serializer = RegisterSerializer(data=request.data)
+        serializer = UserRegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(status=status.HTTP_201_CREATED)
