@@ -97,7 +97,7 @@ class CustomTokenRefreshSerializer(TokenRefreshSerializer):
 
         return data
 
-class RegisterSerializer(serializers.ModelSerializer):
+class UserRegisterSerializer(serializers.ModelSerializer):
     confirm_password = serializers.CharField(
         style={'input_type': 'password'}, 
         write_only=True
@@ -145,7 +145,8 @@ class RegisterSerializer(serializers.ModelSerializer):
         user = create_user_account(**validated_data)
         return user
     
-class ChangePasswordSerializer(serializers.Serializer):
+class UserChangePasswordSerializer(serializers.Serializer):
+    old_password = serializers.CharField(max_length=128)
     new_password = serializers.CharField(max_length=128)
 
 class UserSerializer(serializers.ModelSerializer):
