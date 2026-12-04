@@ -1,14 +1,11 @@
 from typing import Dict, Any
 
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import update_last_login
 from django.utils.translation import gettext_lazy as _
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework import (
-    serializers, 
-    exceptions, 
-)
+from django.contrib.auth import get_user_model
+from rest_framework import exceptions, serializers
 from rest_framework_simplejwt.serializers import (
     TokenObtainSerializer,
     TokenRefreshSerializer,
@@ -16,13 +13,10 @@ from rest_framework_simplejwt.serializers import (
 
 from apps.api.v1.account.constants import RESERVED_NAMES
 from apps.api.v1.account.selectors import get_fingerprint
-from apps.api.v1.core.artist.serializers import ArtistBasicInformationSerializer
-from apps.api.v1.core.playlist.models import Playlist
-from apps.api.v1.core.track.serializers import TrackBasicInformationSerializer
 import utils
 
 
-User = get_user_model()
+User = get_user_model
 
 class CustomTokenObtainSerializer(TokenObtainSerializer):
     default_error_messages = {
@@ -153,107 +147,6 @@ class UserRegisterSerializer(serializers.ModelSerializer):
 class UserChangePasswordSerializer(serializers.Serializer):
     old_password = serializers.CharField(max_length=128)
     new_password = serializers.CharField(max_length=128)
-
-class UserSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = User
-        fields = [
-            'first_name', 
-            'last_name', 
-            'username', 
-            'email',
-            'language'
-        ]
-
-class UserBasicInformationSerializer(serializers.Serializer):
-    id = serializers.UUIDField()
-    username = serializers.CharField()
-
-class UserFollowingsRetrieveSerializer(serializers.Serializer):
-    artist = serializers.SerializerMethodField()
-
-    def get_artist(self, obj):
-        artist = obj.artist
-        return ArtistBasicInformationSerializer(instance=artist).data
-    
-class UserFollowingsCreateSerializer(serializers.Serializer):
-    artist_id = serializers.UUIDField()
-
-class UserPlaylistByIDRetrieveSerializer(serializers.ModelSerializer):
-    owner = serializers.SerializerMethodField()
-    collaborators = serializers.SerializerMethodField()
-    tracks = serializers.SerializerMethodField()
-
-    def get_owner(self, obj):
-        user = obj.owner
-        return UserBasicInformationSerializer(instance=user).data
-
-    def get_collaborators(self, obj):
-        users = obj.collaborators.all()
-        return UserBasicInformationSerializer(instance=users, many=True).data
-
-    def get_tracks(self, obj):
-        tracks = obj.tracks.all()
-        return TrackBasicInformationSerializer(instance=tracks, many=True).data
-
-    class Meta:
-        model = Playlist
-        fields = [
-            'id', 
-            'name',
-            'description',
-            'baner',
-            'owner',
-            'collaborators',
-            'tracks'
-        ]
-
-class UserPlaylistByIDUpdateSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Playlist
-        fields = [
-            'name',
-            'description',
-            'baner',
-            'is_public'
-        ]
-
-class UserPlaylistsRetrieveSerializer(serializers.ModelSerializer):
-    owner = serializers.SerializerMethodField()
-    collaborators = serializers.SerializerMethodField()
-    tracks = serializers.SerializerMethodField()
-
-    def get_owner(self, obj):
-        user = obj.owner
-        return UserBasicInformationSerializer(instance=user).data
-
-    def get_collaborators(self, obj):
-        users = obj.collaborators.all()
-        return UserBasicInformationSerializer(instance=users, many=True).data
-
-    def get_tracks(self, obj):
-        tracks = obj.tracks.all()
-        return TrackBasicInformationSerializer(instance=tracks, many=True).data
-
-    class Meta:
-        model = Playlist
-        fields = [
-            'id',
-            'owner',
-            'collaborators',
-            'name',
-            'description',
-            'baner',
-            'tracks'
-        ]
-
-class UserPlaylistTrackByIDCreateSerializer(serializers.Serializer):
-    track_id = serializers.UUIDField()
-
-class UserPlaylistCreateSerializer(serializers.Serializer): # TODO
-    name = serializers.CharField(max_length=50)
-    description = serializers.CharField(max_length=300)
-    baner = serializers.ImageField()
 
 class UserActivationAccountSerializer(serializers.Serializer):
     token = serializers.CharField(max_length=40)

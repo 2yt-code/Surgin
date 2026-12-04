@@ -31,8 +31,8 @@ from apps.api.v1.account.selectors import (
     get_user_by_all_objects_method
 )
 from apps.api.v1.account.selectors import get_track
-from apps.api.v1.account.serializers import (
-    UserChangePasswordSerializer,
+from apps.api.v1.account.serializers.auth import UserChangePasswordSerializer
+from apps.api.v1.account.serializers.serializer import (
     UserFollowingsCreateSerializer, 
     UserFollowingsRetrieveSerializer, 
     UserPlaylistByIDRetrieveSerializer, 
@@ -46,6 +46,8 @@ from apps.api.v1.account.execptions import (
     ServerExecption,
     ValidationExecption
 )
+from apps.api.v1.core.track.models import TrackPreference
+from apps.api.v1.core.track.serializers.frontend import TrackBasicInformationSerializer
 import utils
 
 
@@ -572,3 +574,11 @@ def user_restore_account(uidb64, token):
             detail=_('Invalid link or expiration time has passed'),
             code='invalid_link'
         )
+
+def get_user_liked_track(request):
+    track_preferences = TrackPreference.objects.filter(
+        liked=request.user
+    ).select_related('track')
+    tracks = [track_preference.track for track_preference in track_preferences]
+    serializer = TrackBasicInformationSerializer(instance=tracks, many=True)
+    return serializer.data
