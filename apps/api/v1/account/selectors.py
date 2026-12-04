@@ -120,3 +120,11 @@ def get_user_by_all_objects_method(**kwargs):
     except User.DoesNotExist:
         return None
     return obj
+
+def get_track_preference_by_filter_method(**kwargs):
+    obj = TrackPreference.objects.filter(**kwargs)
+    return obj
+
+def get_device_by_all_objects_method_and_filter(**kwargs):
+    obj = Device.all_objects.filter(**kwargs)
+    return obj
