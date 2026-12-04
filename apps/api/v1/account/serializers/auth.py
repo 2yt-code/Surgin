@@ -5,10 +5,13 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import get_user_model
-from rest_framework import exceptions, serializers
+from rest_framework import (
+    exceptions, 
+    serializers
+)
 from rest_framework_simplejwt.serializers import (
     TokenObtainSerializer,
-    TokenRefreshSerializer,
+    TokenRefreshSerializer
 )
 
 from apps.api.v1.account.constants import RESERVED_NAMES
@@ -153,6 +156,10 @@ class UserActivationAccountSerializer(serializers.Serializer):
     uid = serializers.CharField()
 
 class UserRestoreAccountSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=40)
+    uid = serializers.CharField()
+
+class UserRemoveAccountConfirmSerializer(serializers.Serializer):
     token = serializers.CharField(max_length=40)
     uid = serializers.CharField()
 
