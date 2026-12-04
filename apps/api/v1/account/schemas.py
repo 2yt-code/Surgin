@@ -7,12 +7,11 @@ from drf_spectacular.utils import (
 from django.utils.translation import gettext_lazy as _
 from django_countries.fields import CountryField
 
-
-from apps.api.v1.account.serializers.frontend import (
+from apps.api.v1.account.serializers.serializer import UserSerializer
+from apps.api.v1.account.serializers.auth import (
     CustomTokenObtainPairSerializer, 
     CustomTokenRefreshSerializer,
-    UserRegisterSerializer,
-    UserSerializer
+    UserRegisterSerializer
 )
 
 
@@ -285,6 +284,8 @@ USER_RESET_PASSWORD_REQUEST_TOKEN = extend_schema(
 )
 USER_SEND_EMAIL_RESTORE_ACCOUNT = extend_schema(tags=['User Authentication'])
 USER_RESTORE_ACCOUNT = extend_schema(tags=['User Authentication'])
+USER_REMOVE_ACCOUNT = extend_schema(tags=['User Authentication'])
+USER_REMOVE_ACCOUNT_CONFIRM = extend_schema(tags=['User Authentication'])
 USER_FOLLOWING = extend_schema(tags=['User Followings'])
 USER_FOLLOWING_BY_ID = extend_schema(tags=['User Followings'])
 USER_PLAYLIST = extend_schema(tags=['User Playlists'])
