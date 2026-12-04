@@ -18,6 +18,8 @@ from rest_framework import (
     views
 )
 
+from apps.api.v1.core.track.models import TrackPreference
+from apps.api.v1.core.track.serializers import TrackBasicInformationSerializer
 from apps.api.v1.account.schemas import (
     LOGIN_SCHEMA, 
     TOKEN_REFRESH, 
@@ -70,7 +72,6 @@ from apps.api.v1.account.serializers import (
     UserSendEmailRestoreAccountSerializer,
     UserRestoreAccountSerializer
 )
-
 
 User = get_user_model()
 
@@ -274,4 +275,10 @@ class UserLikedTrackView(views.APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
     def get(self, request):
-        pass
+        user = request.user
+        track_preferences = TrackPreference.objects.filter(
+            liked=user
+        ).select_related('track')
+        tracks = [track_preference.track for track_preference in track_preferences]
+        serializer = TrackBasicInformationSerializer(instance=tracks, many=True)
+        return Response(serializer.data)
