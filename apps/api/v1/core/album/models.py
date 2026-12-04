@@ -31,6 +31,8 @@ class Album(BaseModel):
     cover = models.ImageField(
         _('cover'),
         upload_to='albums_cover/',
+        width_field=1000,
+        height_field=1000,
         null=True,
         blank=True
     )

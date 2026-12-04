@@ -24,12 +24,16 @@ class Artist(BaseModel):
     avatar = models.ImageField(
         _('avatar'),
         upload_to='artists_avatar/',
+        height_field=500,
+        width_field=500,
         null=True,
         blank=True
     )
     cover = models.ImageField(
         _('cover'),
         upload_to='artists_cover/',
+        width_field=1000,
+        height_field=1000,
         null=True,
         blank=True
     )

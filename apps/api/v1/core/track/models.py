@@ -1,10 +1,12 @@
 from django.conf import settings
+from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from apps.api.v1.core.artist.models import Artist, CreditRole
 from apps.api.v1.core.managers import ActiveManager
 from apps.api.v1.core.models import BaseModel
+from apps.api.v1.core.track.constants import ALLOWED_AUDIO_FORMATS
 
 
 class Track(BaseModel):
@@ -16,12 +18,17 @@ class Track(BaseModel):
     cover = models.ImageField(
         _('cover'),
         upload_to='track_covers/',
+        width_field=1000,
+        height_field=1000,
         null=True,
         blank=True
     )
     audio_file = models.FileField(
         _('audio file'),
-        upload_to='tracks/%Y/%m/%d/'
+        upload_to='tracks/%Y/%m/%d/',
+        validators=[FileExtensionValidator(
+            allowed_extensions=ALLOWED_AUDIO_FORMATS
+        )]
     )
     genres = models.ManyToManyField(
         'Genre',
@@ -71,11 +78,18 @@ class TrackPreference(BaseModel):
         related_name='track',
         related_query_name='track'
     )
-    users_disliked = models.ManyToManyField(
+    liked = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        verbose_name=_('users liked'),
+        related_name='liked_track',
+        related_query_name='liked_track',
+        blank=True
+    )
+    disliked = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
         verbose_name=_('users disliked'),
-        related_name='users_disliked',
-        related_query_name='users_disliked',
+        related_name='disliked_track',
+        related_query_name='disliked_track',
         blank=True
     )
     objects = ActiveManager()
@@ -174,11 +188,6 @@ class Genre(BaseModel):
         max_length=100,
         unique=True
     )
-    slug = models.SlugField(
-        _('slug'),
-        max_length=120,
-        unique=True
-    )
     description = models.TextField(
         _('description'),
         max_length=500,
@@ -187,6 +196,8 @@ class Genre(BaseModel):
     baner = models.ImageField(
         _('baner'),
         upload_to='genres_baner/',
+        width_field=1000,
+        height_field=1000,
         blank=True,
         null=True
     )

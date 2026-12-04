@@ -37,6 +37,8 @@ class Playlist(BaseModel):
     baner = models.ImageField(
         _('baner'),
         upload_to='playlists_baner/',
+        width_field=1000,
+        height_field=1000,
         null=True,
         blank=True
     )
@@ -84,6 +86,8 @@ class PlaylistFolder(BaseModel):
     baner = models.ImageField(
         _('baner'),
         upload_to='folders_baner/',
+        height_field=1000,
+        width_field=1000,
         null=True,
         blank=True
     )
