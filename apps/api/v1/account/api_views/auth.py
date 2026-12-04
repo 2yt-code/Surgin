@@ -22,15 +22,21 @@ from apps.api.v1.account.serializers.auth import (
     UserRegisterSerializer,
     UserActivationAccountSerializer,
     UserSendEmailRestoreAccountSerializer,
-    UserRestoreAccountSerializer
+    UserRestoreAccountSerializer,
+    UserRemoveAccountConfirmSerializer
 )
 from apps.api.v1.account.services import (
-    clear_auth_cookie, 
+    get_device,
+    set_auth_cookies,
+    clear_auth_cookie,
+    set_access_token,
     send_restore_account_email, 
+    send_remove_account_email,
     user_activation_account, 
     user_change_password, 
     user_logout, 
-    user_restore_account
+    user_restore_account,
+    user_remove_account
 )
 from apps.api.v1.account.schemas import (
     LOGIN_SCHEMA, 
@@ -43,7 +49,9 @@ from apps.api.v1.account.schemas import (
     USER_RESET_PASSWORD_REQUEST_TOKEN, 
     USER_RESET_PASSWORD_VALIDATE_TOKEN, 
     USER_RESTORE_ACCOUNT, 
-    USER_SEND_EMAIL_RESTORE_ACCOUNT
+    USER_SEND_EMAIL_RESTORE_ACCOUNT,
+    USER_REMOVE_ACCOUNT,
+    USER_REMOVE_ACCOUNT_CONFIRM
 )
 
 
@@ -147,7 +155,7 @@ class UserChangePasswordView(views.APIView):
         return Response(status=status.HTTP_200_OK)
 
 @USER_SEND_EMAIL_RESTORE_ACCOUNT
-class UserSendEmailRestoreAccountView(views.APIView):    
+class UserSendEmailRestoreAccountView(views.APIView):   
     def post(self, request):
         serializer = UserSendEmailRestoreAccountSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -160,6 +168,27 @@ class UserRestoreAccountView(views.APIView):
         serializer = UserRestoreAccountSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user_restore_account(
+            uidb64=serializer.validated_data.get('uid'),
+            token=serializer.validated_data.get('token')
+        )
+        return Response(status=status.HTTP_200_OK)
+
+@USER_REMOVE_ACCOUNT
+class UserRemoveAccountView(views.APIView):
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def post(self, request):
+        send_remove_account_email(user=request.user)
+        return Response(status=status.HTTP_200_OK)
+
+@USER_REMOVE_ACCOUNT_CONFIRM
+class UserRemoveAccountConfirmView(views.APIView):
+    permission_classes = (permissions.AllowAny,)
+
+    def post(self, request):
+        serializer = UserRemoveAccountConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user_remove_account(
             uidb64=serializer.validated_data.get('uid'),
             token=serializer.validated_data.get('token')
         )
