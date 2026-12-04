@@ -3,6 +3,7 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from apps.api.v1.core.album.models import Album
+from apps.api.v1.core.managers import ActiveManager
 from apps.api.v1.core.models import BaseModel
 from apps.api.v1.core.track.models import Track
 
@@ -36,6 +37,8 @@ class Playlist(BaseModel):
     baner = models.ImageField(
         _('baner'),
         upload_to='playlists_baner/',
+        width_field=1000,
+        height_field=1000,
         null=True,
         blank=True
     )
@@ -50,13 +53,8 @@ class Playlist(BaseModel):
         related_query_name='playlist_tracks',
         blank=True
     )
-    albums = models.ManyToManyField(
-        Album,
-        verbose_name=_('albums'),
-        related_name='user_playlist_tracks',
-        related_query_name='playlist_albums',
-        blank=True
-    )
+    objects = ActiveManager()
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('playlist')
@@ -88,6 +86,8 @@ class PlaylistFolder(BaseModel):
     baner = models.ImageField(
         _('baner'),
         upload_to='folders_baner/',
+        height_field=1000,
+        width_field=1000,
         null=True,
         blank=True
     )
@@ -107,6 +107,8 @@ class PlaylistFolder(BaseModel):
         related_query_name='folders',
         blank=True
     )
+    objects = ActiveManager()
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('playlist folder')

@@ -194,10 +194,10 @@ REST_FRAMEWORK = {
     'DEFAULT_FILTER_BACKENDS': [
         'django_filters.rest_framework.DjangoFilterBackend'
     ],
-    'EXCEPTION_HANDLER': 'config.exceptions.custom_exception_handler',
+    'EXCEPTION_HANDLER': 'config.exceptions_handler.custom_exception_handler',
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'apps.api.v1.account.auth.CustomJWTAuthentication',
+        'apps.api.v1.account.auth_model.CustomJWTAuthentication',
     ],
     'DEFAULT_THROTTLE_RATES': {
         'user': '1/minute',
@@ -218,10 +218,24 @@ SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(hours=1.5),
     'REFRESH_TOKEN_LIFETIME': timedelta(weeks=1),
     
-    'TOKEN_OBTAIN_SERIALIZER': 'apps.api.v1.account.serializers.frontend.CustomTokenObtainPairSerializer',
-    'TOKEN_REFRESH_SERIALIZER': 'apps.api.v1.account.serializers.frontend.CustomTokenRefreshSerializer',
+    'TOKEN_OBTAIN_SERIALIZER': 'apps.api.v1.account.serializers.auth.CustomTokenObtainPairSerializer',
+    'TOKEN_REFRESH_SERIALIZER': 'apps.api.v1.account.serializers.auth.CustomTokenRefreshSerializer',
 }
 
 # Media settings
 MEDIA_ROOT = BASE_DIR / env('MEDIA_ROOT')
 MEDIA_URL = env('MEDIA_URL')
+
+# Email settings
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = env('EMAIL_HOST')
+EMAIL_PORT = env('EMAIL_PORT')
+EMAIL_HOST_USER = env('EMAIL_HOST_USER')
+EMAIL_USER_TLS = True
+EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD')
+
+# Domain
+DOMAIN = env('DOMAIN')
+
+# Password reset time
+PASSWORD_RESET_TIMEOUT = 60 * 5

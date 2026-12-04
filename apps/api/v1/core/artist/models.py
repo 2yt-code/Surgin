@@ -2,6 +2,7 @@ from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from apps.api.v1.core.managers import ActiveManager
 from apps.api.v1.core.models import BaseModel
 
 
@@ -23,12 +24,16 @@ class Artist(BaseModel):
     avatar = models.ImageField(
         _('avatar'),
         upload_to='artists_avatar/',
+        height_field=500,
+        width_field=500,
         null=True,
         blank=True
     )
     cover = models.ImageField(
         _('cover'),
         upload_to='artists_cover/',
+        width_field=1000,
+        height_field=1000,
         null=True,
         blank=True
     )
@@ -40,18 +45,15 @@ class Artist(BaseModel):
         _('verified'),
         default=False
     )
-    slug = models.SlugField(
-        _('slug'),
-        max_length=120,
-        unique=True
-    )
     artist_type = models.CharField(
         _('artist type'),
         max_length=10,
         choices=ArtistType.choices,
         default=ArtistType.INDIVIDUAL
     )
-    
+    objects = ActiveManager()
+    all_objects = models.Manager()
+
     class Meta:
         verbose_name = _('artist')
         verbose_name_plural = _('artists')
@@ -86,6 +88,8 @@ class ArtistMembership(BaseModel):
         choices=Role.choices,
         default=Role.EDITOR
     )
+    objects = ActiveManager()
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('artist membership')
@@ -126,6 +130,8 @@ class ArtistGroupMember(BaseModel):
         null=True,
         blank=True
     )
+    objects = ActiveManager()
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('artist group member')
@@ -156,6 +162,8 @@ class ArtistFollow(BaseModel):
         related_name='followers',
         related_query_name='followers'
     )
+    objects = ActiveManager()
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('artist follow')
@@ -182,6 +190,8 @@ class CreditRole(BaseModel):
         _('description'),
         blank=True
     )
+    objects = ActiveManager()
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('credit role')

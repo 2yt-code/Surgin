@@ -1,3 +1,4 @@
+from django.core.validators import MaxValueValidator
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 from django.utils import timezone
@@ -5,6 +6,8 @@ from django.utils.translation import gettext_lazy as _
 from django.conf import settings
 from django_countries.fields import CountryField
 
+from apps.api.v1.account.managers import UserActiveManager
+from apps.api.v1.core.managers import ActiveManager
 from apps.api.v1.core.artist.models import Artist
 from apps.api.v1.core.models import BaseModel
 from apps.api.v1.core.track.models import Genre, Track, TrackPreference
@@ -34,13 +37,6 @@ class Membership(BaseModel, AbstractUser):
         null=True,
         blank=True
     )
-    liked_songs = models.ManyToManyField(
-        TrackPreference,
-        verbose_name=_('liked songs'),
-        related_name='user_liked',
-        related_query_name='user_liked',
-        blank=True
-    )
     language = CountryField(
         verbose_name=_('language'),
         help_text=_('Required language. Select your country'),
@@ -50,6 +46,16 @@ class Membership(BaseModel, AbstractUser):
         _('premium'), 
         default=False
     )
+    avatar = models.ImageField(
+        _('avatar'),
+        upload_to='user_avatar/',
+        width_field=512,
+        height_field=512,
+        blank=True,
+        null=True
+    )
+    objects = UserActiveManager()
+    all_objects = models.Manager()
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username']
@@ -84,6 +90,8 @@ class Device(BaseModel):
     ip_address = models.GenericIPAddressField(
         _('ip address')
     )
+    objects = ActiveManager()
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('device')
@@ -106,13 +114,16 @@ class FingerPrint(BaseModel):
         unique=True,
         db_index=True
     )
-    trust_score = models.IntegerField(
-        _('trust level'), 
-        default=50
+    trust_score = models.FloatField(
+        _('trust level'),
+        default=50,
+        validators=[MaxValueValidator(100.0)]
     )
     last_verified_at = models.DateTimeField(
         auto_now_add=True
     )
+    objects = ActiveManager()
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('fingerprint')
@@ -149,6 +160,8 @@ class UserPreferences(BaseModel):
         related_query_name='user_genre_favorite',
         blank=True
     )
+    objects = ActiveManager()
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('user preference')

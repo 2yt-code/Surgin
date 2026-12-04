@@ -1,21 +1,65 @@
 from django.utils import timezone
 from django.db import transaction
+from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
-from django.dispatch import receiver
+from django.core.exceptions import ValidationError
+from django.conf import settings
 from django.utils.translation import gettext_lazy as _
-from django_rest_passwordreset.signals import reset_password_token_created
+from django.contrib.auth.tokens import default_token_generator
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+from django.utils.encoding import force_bytes
 from rest_framework.request import Request
+from rest_framework import exceptions, status
 from rest_framework.response import Response
 import uuid
 
-from apps.api.v1.account.models import Device, FingerPrint
 from apps.api.v1.account.paginations import UserPagination
-from apps.api.v1.account.selectors import *
+from apps.api.v1.account.models import Device, FingerPrint
+from apps.api.v1.account.selectors import (
+    create_device, 
+    create_fingerprint, 
+    create_playlist,
+    create_user, 
+    get_artist, 
+    get_artist_follow,
+    get_device,
+    get_device_by_all_objects_method_and_filter, 
+    get_fingerprint, 
+    get_or_create_artist_follow,
+    get_or_create_blacklisted_token,
+    get_outstanding_token_by_filter_method, 
+    get_playlist,
+    get_track_preference_by_filter_method,
+    get_user,
+    get_user_by_all_objects_method
+)
+from apps.api.v1.account.selectors import get_track
+from apps.api.v1.core.track.serializers.frontend import TrackBasicInformationSerializer
+from apps.api.v1.account.serializers.auth import (
+    UserChangePasswordSerializer, 
+    CustomTokenObtainSerializer
+)
+from apps.api.v1.account.serializers.serializer import (
+    UserFollowingsCreateSerializer, 
+    UserFollowingsRetrieveSerializer, 
+    UserPlaylistByIDRetrieveSerializer, 
+    UserPlaylistByIDUpdateSerializer, 
+    UserPlaylistCreateSerializer,
+    UserPlaylistTrackByIDCreateSerializer, 
+    UserPlaylistsRetrieveSerializer
+)
+from apps.api.v1.account.execptions import (
+    NotFoundExecption,
+    ServerExecption,
+    ValidationExecption
+)
 import utils
 
 
 ACCESS_TOKEN_MAX_AGE = 20 * 60
 REFRESH_TOKEN_MAX_AGE_DEVICE_UUID = 7 * 24 * 60 * 60
+
+User = get_user_model()
 
 def get_user_agent(request: Request):
     return request.META.get('HTTP_USER_AGENT', '')
@@ -29,7 +73,13 @@ def get_device_id(request: Request):
 def check_id_format(id: str):
     try:
         id = uuid.UUID(id)
-    except: return None
+    except:
+        return Response(
+            dict(
+                detail=_('The ID format is incorrect'), 
+                code='invalid_id_format'
+            ), status=status.HTTP_400_BAD_REQUEST
+        )
     return id
 
 def get_refresh_token(request: Request):
@@ -51,7 +101,47 @@ def get_client_ip(request: Request):
         ip = request.META.get('REMOTE_ADDR')
     return ip
 
+def trust_score_tracker(obj: FingerPrint, status: str): # TODO
+    if obj.trust_score >= 100: return
+    match status:
+        # invalid or failed section
+        case 'login_failed':
+            obj.trust_score -= 0.5
+        case 'access_token_invalid':
+            obj.trust_score -= 0.1
+        case 'refresh_token_invalid':
+            obj.trust_score -= 0.3
+        case 'delete_account_failed':
+            obj.trust_score -= 2
+        case 'change_password_failed':
+            obj.trust_score -= 1.5
+        case 'logout_failed':
+            obj.trust_score -= 1
+        case 'check_fingerprint_failed':
+            obj.trust_score -= 0.3
+
+        # valid or success section
+        case 'login_success':
+            obj.trust_score += 0.5
+        case 'access_token_valid':
+            obj.trust_score += 0.1
+        case 'refresh_token_valid':
+            obj.trust_score += 0.3
+        case 'delete_account_success':
+            obj.trust_score += 2
+        case 'change_password_success':
+            obj.trust_score += 1.5
+        case 'logout_success':
+            obj.trust_score += 1
+        case 'check_fingerprint_success':
+            obj.trust_score += 0.3
+
+    obj.save(update_fields=['trust_score'])
+
 def set_access_token(response: Response, access_token: str):
+    _set_access_cookie(response, access_token)
+
+def _set_access_cookie(response: Response, access_token: str):
     response.set_cookie(
         key='access_token',
         value=str(access_token),
@@ -67,14 +157,7 @@ def set_auth_cookies(
         refresh_token: str, 
         device: Device
 ):
-    response.set_cookie(
-        key='access_token',
-        value=str(access_token),
-        max_age=ACCESS_TOKEN_MAX_AGE,
-        httponly=False,
-        samesite='Lax',
-        path='/',
-    )
+    _set_access_cookie(response, access_token)
     response.set_cookie(
         key='refresh_token',
         value=str(refresh_token),
@@ -94,9 +177,9 @@ def set_auth_cookies(
     )
 
 @transaction.atomic
-def login_account(request: Request, *args, **kwargs):
+def check_login_process(request: Request, *args, **kwargs):
     try:
-        device_id = kwargs.get('device_id')
+        device_id = get_device_id(request)
         key = utils.fingerprint.scheme_key(request)
         fingerprint_model = get_fingerprint(
             device__pk=device_id,
@@ -112,29 +195,25 @@ def login_account(request: Request, *args, **kwargs):
             get_client_ip(request) == device_model.ip_address or 
             fingerprint_model.trust_score >=50
         ): raise
-        fingerprint_model.trust_score += 1
 
         user = kwargs.get('user')
         user.last_login = timezone.now()
         user.save(update_fields=['last_login'])
 
-        fingerprint_model.save(update_fields=[
-            'last_verified_at',
-            'trust_score'
-        ])
+        fingerprint_model.save(update_fields=['last_verified_at'])
         device_model.save(update_fields=['last_seen'])
 
         return True
     except:
         if fingerprint_model:
-            fingerprint_model.trust_score -= 1
+            trust_score_tracker(fingerprint_model, status='login_failed')
             fingerprint_model.save(update_fields=['trust_score'])
         return False
 
 @transaction.atomic
 def check_fingerprint(request: Request, *args, **kwargs):
     try:
-        device_id = kwargs.get('device_id')
+        device_id = get_device_id(request)
         key = utils.fingerprint.scheme_key(request)
         fingerprint_model = get_fingerprint(
             device__pk=device_id,
@@ -145,51 +224,389 @@ def check_fingerprint(request: Request, *args, **kwargs):
         device_model = fingerprint_model.device
         device_model.last_seen = timezone.now()
         if not device_model.is_active: raise
-        if (
+        if not (
             get_client_ip(request) == device_model.ip_address or 
             fingerprint_model.trust_score >=50
-        ): fingerprint_model.trust_score += 1
+        ): raise
 
-        fingerprint_model.save(update_fields=[
-            'last_verified_at', 
-            'trust_score'
-        ])
+        fingerprint_model.save(update_fields=['last_verified_at'])
         device_model.save(update_fields=['last_seen'])
 
+        if fingerprint_model:
+            trust_score_tracker(fingerprint_model, status='check_fingerprint_success')
         return True
     except:
         if fingerprint_model:
-            fingerprint_model.trust_score -= 1
+            trust_score_tracker(fingerprint_model, status='check_fingerprint_failed')
             fingerprint_model.save(update_fields=['trust_score'])
         return False
 
-# TODO
-@receiver(reset_password_token_created)
-def password_reset_token_created(
-    sender,
-    instance,
-    reset_password_token,
-    *args,
-    **kwargs,
-):
-    user = reset_password_token.user
-
-    send_mail(
-        subject=_('Reset Password'),
-        message=_(f'Your token for reset password: {reset_password_token.key}'),
-        from_email=None,
-        recipient_list=[user.email],
-    )
-
-def create_paginator(
-        queryset, 
-        request: Request, 
-        view
-):
+def create_paginator(queryset, request: Request):
     paginator = UserPagination()
     page = paginator.paginate_queryset(
             queryset=queryset, 
-            request=request, 
-            view=view
+            request=request
         )
     return page
+
+@transaction.atomic
+def login_account(
+    user, 
+    key: str, 
+    device_id: str,
+    request: Request,
+    data
+):
+        try:
+            fingerprint = get_fingerprint(
+                device__user=user,
+                key=key
+            )
+            if not fingerprint:
+                raise
+            
+            if device_id:
+                if not fingerprint.device.pk == device_id:
+                    if fingerprint:
+                        trust_score_tracker(fingerprint, status='login_failed')
+                    raise exceptions.AuthenticationFailed(
+                        detail=CustomTokenObtainSerializer.default_error_messages['login_failed'],
+                        code='login_failed'
+                    )
+                
+                data['device_id'] = device_id
+            else:
+                data['device_id'] = fingerprint.device.pk
+
+            login_valid = check_login_process(
+                request, 
+                user=user, 
+                device_id=data.get('device_id')
+            )
+            if not login_valid: 
+                if fingerprint:
+                    trust_score_tracker(fingerprint, status='login_failed')
+                raise exceptions.AuthenticationFailed(
+                    detail=CustomTokenObtainSerializer.default_error_messages['login_failed'],
+                    code='login_failed'
+                )
+
+        except:
+            try:
+                device_model = create_device(
+                    user=user,
+                    ip_address=get_client_ip(request),
+                    device_name=get_user_agent(request)
+                )
+                create_fingerprint(
+                    device=device_model,
+                    key=key
+                )
+                data['device_id'] = device_model.pk
+            except:
+                if fingerprint:
+                    trust_score_tracker(fingerprint, status='login_failed')
+                raise exceptions.AuthenticationFailed(
+                    detail=CustomTokenObtainSerializer.default_error_messages['login_failed'],
+                    code='login_failed'
+                )
+        if fingerprint:
+            trust_score_tracker(fingerprint, status='login_success')
+        return data
+
+def create_user_account(**data):
+    data.pop('confirm_password')
+    user = create_user(**data)
+    user.set_password(data.get('password'))
+    user.is_active = False
+    user.save()
+    send_activation_email(user)
+    return user
+
+def get_user_following(request: Request):
+    artists = request.user.following.all()
+    page = create_paginator(
+        queryset=artists, 
+        request=request
+    )
+    serializer = UserFollowingsRetrieveSerializer(
+        instance=page, 
+        many=True
+    )
+    return serializer.data
+
+def create_user_following(request: Request):
+    serializer = UserFollowingsCreateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    artist = get_artist(pk=serializer.validated_data.get('artist_id'))
+    if not artist:
+        raise NotFoundExecption(
+            detail=_('Artist not found'),
+            code='not_found'
+        )
+        
+    get_or_create_artist_follow(
+        user=request.user,
+        artist=artist
+    )
+
+def delete_user_following(request: Request, id: str):
+    artist_id = check_id_format(id)        
+    artist = get_artist(pk=artist_id)
+    artist_follow = get_artist_follow(
+        user=request.user, 
+        artist=artist
+    )
+    if not artist or not artist_follow:
+        raise NotFoundExecption(
+            detail=_('Artist not found'),
+            code='not_found'
+        )
+    artist_follow.delete()
+    
+def get_user_playlist(request: Request):
+    playlists = request.user.owned_playlists.all()
+    if not playlists.exists():
+        request.user.collaborative_playlists.all()
+
+    page = create_paginator(
+        queryset=playlists, 
+        request=request, 
+    )
+    serializer = UserPlaylistsRetrieveSerializer(
+        instance=page,
+        many=True
+    )
+    return serializer.data
+
+def create_user_playlist(request: Request):
+    serializer = UserPlaylistCreateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    playlist = create_playlist(name=serializer.validated_data.get('name'))
+    request.user.playlists.add(playlist)
+
+def get_user_playlist_by_id(id: str):
+    playlist_id = check_id_format(id)  
+    playlist = get_playlist(pk=playlist_id)
+    if not playlist:
+        raise NotFoundExecption(
+            detail=_('Playlist not found'),
+            code='not_found'
+        )
+        
+    serializer = UserPlaylistByIDRetrieveSerializer(instance=playlist)
+    return serializer.data
+
+def delete_user_playlist_by_id(id: str):
+    playlist_id = check_id_format(id)
+    playlist = get_playlist(pk=playlist_id)
+    if not playlist:
+        raise NotFoundExecption(
+            detail=_('Playlist not found'),
+            code='not_found'
+        )
+    playlist.delete()
+
+def update_user_playlist_by_id(request: Request, id: str):
+    playlist_id = check_id_format(id)
+    playlist = get_playlist(pk=playlist_id)
+    if not playlist:
+        raise NotFoundExecption(
+            detail=_('Playlist not found'),
+            code='not_found'
+        )
+        
+    serializer = UserPlaylistByIDUpdateSerializer(
+        instance=playlist, 
+        data=request.data, 
+        partial=True
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return serializer.validated_data
+
+def delete_user_playlist_track_by_id(playlist_id, track_id):
+    playlist_id = check_id_format(playlist_id)
+    track_id = check_id_format(track_id)
+    
+    playlist = get_playlist(pk=playlist_id)
+    track = get_track(pk=track_id)
+    if not playlist or not track:
+        raise NotFoundExecption(
+            detail=_('Playlist or track not found'),
+            code='not_found'
+        )
+    playlist.tracks.remove(track)
+
+# TODO
+def send_activation_email(user):
+    _send_account_verification_email(
+        user=user,
+        subject=_('Activate your account'),
+        link_path='/account/activate/{uid}/{token}/'
+    )
+
+def user_change_password(request: Request):
+    device_id = get_device_id(request)
+    key = utils.fingerprint.scheme_key(request)
+    fingerprint = get_fingerprint(
+        device__pk=device_id,
+        key=key
+    )    
+    serializer = UserChangePasswordSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    if serializer.validated_data.get('old_password') != request.user.password:
+        if fingerprint:
+            trust_score_tracker(fingerprint, status='change_password_failed')
+
+        raise ValidationExecption(
+            detail=_('The old password does not match the registered password'),
+            code='do_not_match_old_password'
+        )
+    
+    request.user.set_password(serializer.validated_data.get('new_password'))
+    request.user.save(update_fields=['password'])
+    
+    if fingerprint:
+        trust_score_tracker(fingerprint, status='change_password_success')
+
+def user_logout(request: Request):
+    device_id = get_device_id(request)
+    key = utils.fingerprint.scheme_key(request)
+    fingerprint = get_fingerprint(
+        device__pk=device_id,
+        key=key
+    )    
+    try:
+        _blacklist_user_refresh_tokens(request.user)
+        get_device_by_all_objects_method_and_filter(
+            user=request.user, 
+            fingerprint__key=key
+        ).delete()
+
+        if fingerprint:
+            trust_score_tracker(fingerprint, status='logout_success')
+
+    except:
+        if fingerprint:
+            trust_score_tracker(fingerprint, status='logout_failed')
+        raise ServerExecption(
+            detail=_('Logout unsuccessful'),
+            code='logout_unsuccessful'
+        )
+
+def _blacklist_user_refresh_tokens(user):
+    outstanding_tokens = get_outstanding_token_by_filter_method(user=user)
+    for token in outstanding_tokens:
+        get_or_create_blacklisted_token(token=token)
+
+def _get_user_from_verification_link(uidb64, token, include_deleted=False):
+    if (
+        not isinstance(uidb64, str)
+        or not uidb64
+        or not isinstance(token, str)
+        or not token
+    ):
+        raise ValidationExecption(
+            detail=_('Invalid link or expiration time has passed'),
+            code='invalid_link'
+        )
+
+    try:
+        uid = urlsafe_base64_decode(uidb64).decode()
+        get_user_by_id = (
+            get_user_by_all_objects_method if include_deleted else get_user
+        )
+        user = get_user_by_id(pk=uid)
+    except (TypeError, ValueError, ValidationError):
+        user = None
+
+    if not user or not default_token_generator.check_token(user, token):
+        raise ValidationExecption(
+            detail=_('Invalid link or expiration time has passed'),
+            code='invalid_link'
+        )
+
+    return user
+
+def user_activation_account(uidb64, token):
+    user = _get_user_from_verification_link(uidb64, token)
+    user.is_active = True
+    user.save(update_fields=['is_active'])
+
+def user_add_track_playlist(request, playlist_id):
+    playlist_id = check_id_format(playlist_id)
+    playlist = get_playlist(pk=playlist_id)
+    if not playlist:
+        raise NotFoundExecption(
+            detail=_('Playlist not found'),
+            code='not_found'
+        )
+
+    serializer = UserPlaylistTrackByIDCreateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+def send_restore_account_email(email):
+    user = get_user_by_all_objects_method(email=email)
+    if not user:
+        raise NotFoundExecption(
+            detail=_('User not found in the archive data'),
+            code='not_found'
+        )
+
+    _send_account_verification_email(
+        user=user,
+        subject=_('Restore user account'),
+        link_path='/account/restore/{uid}/{token}/'
+    )
+
+def send_remove_account_email(user):
+    _send_account_verification_email(
+        user=user,
+        subject=_('Remove user account'),
+        link_path='/account/remove/{uid}/{token}/'
+    )
+
+def _send_account_verification_email(user, subject, link_path):
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    verification_link = (
+        f'https://{settings.DOMAIN}'
+        f'{link_path.format(uid=uid, token=token)}'
+    )
+
+    send_mail(
+        subject=subject,
+        message=verification_link,
+        from_email=settings.EMAIL_HOST_USER,
+        recipient_list=[user.email]
+    )
+
+def user_remove_account(uidb64, token):
+    user = _get_user_from_verification_link(
+        uidb64,
+        token,
+        include_deleted=True
+    )
+    with transaction.atomic():
+        _blacklist_user_refresh_tokens(user)
+        get_device_by_all_objects_method_and_filter(user=user).delete()
+        user.deleted = True
+        user.save(update_fields=['deleted'])
+
+def user_restore_account(uidb64, token):
+    user = _get_user_from_verification_link(
+        uidb64,
+        token,
+        include_deleted=True
+    )
+    user.deleted = False
+    user.save(update_fields=['deleted'])
+
+def get_user_liked_track(request):
+    track_preferences = get_track_preference_by_filter_method(
+        liked=request.user
+    ).select_related('track')
+    tracks = [track_preference.track for track_preference in track_preferences]
+    serializer = TrackBasicInformationSerializer(instance=tracks, many=True)
+    return serializer.data
