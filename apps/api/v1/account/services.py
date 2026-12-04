@@ -2,6 +2,7 @@ from django.utils import timezone
 from django.db import transaction
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
+from django.core.exceptions import ValidationError
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from django.contrib.auth.tokens import default_token_generator
@@ -21,17 +22,23 @@ from apps.api.v1.account.selectors import (
     create_user, 
     get_artist, 
     get_artist_follow,
-    get_device, 
+    get_device,
+    get_device_by_all_objects_method_and_filter, 
     get_fingerprint, 
     get_or_create_artist_follow,
     get_or_create_blacklisted_token,
     get_outstanding_token_by_filter_method, 
     get_playlist,
+    get_track_preference_by_filter_method,
     get_user,
     get_user_by_all_objects_method
 )
 from apps.api.v1.account.selectors import get_track
-from apps.api.v1.account.serializers.auth import UserChangePasswordSerializer
+from apps.api.v1.core.track.serializers.frontend import TrackBasicInformationSerializer
+from apps.api.v1.account.serializers.auth import (
+    UserChangePasswordSerializer, 
+    CustomTokenObtainSerializer
+)
 from apps.api.v1.account.serializers.serializer import (
     UserFollowingsCreateSerializer, 
     UserFollowingsRetrieveSerializer, 
@@ -46,8 +53,6 @@ from apps.api.v1.account.execptions import (
     ServerExecption,
     ValidationExecption
 )
-from apps.api.v1.core.track.models import TrackPreference
-from apps.api.v1.core.track.serializers.frontend import TrackBasicInformationSerializer
 import utils
 
 
@@ -134,6 +139,9 @@ def trust_score_tracker(obj: FingerPrint, status: str): # TODO
     obj.save(update_fields=['trust_score'])
 
 def set_access_token(response: Response, access_token: str):
+    _set_access_cookie(response, access_token)
+
+def _set_access_cookie(response: Response, access_token: str):
     response.set_cookie(
         key='access_token',
         value=str(access_token),
@@ -149,14 +157,7 @@ def set_auth_cookies(
         refresh_token: str, 
         device: Device
 ):
-    response.set_cookie(
-        key='access_token',
-        value=str(access_token),
-        max_age=ACCESS_TOKEN_MAX_AGE,
-        httponly=False,
-        samesite='Lax',
-        path='/',
-    )
+    _set_access_cookie(response, access_token)
     response.set_cookie(
         key='refresh_token',
         value=str(refresh_token),
@@ -256,7 +257,6 @@ def login_account(
     request: Request,
     data
 ):
-        from apps.api.v1.account.serializers import CustomTokenObtainSerializer
         try:
             fingerprint = get_fingerprint(
                 device__user=user,
@@ -440,14 +440,10 @@ def delete_user_playlist_track_by_id(playlist_id, track_id):
 
 # TODO
 def send_activation_email(user):
-    uid = urlsafe_base64_encode(force_bytes(user.pk))
-    token = default_token_generator.make_token(user)
-    activation_link = f'https://{settings.DOMAIN}/account/activate/{uid}/{token}/'
-    send_mail(
+    _send_account_verification_email(
+        user=user,
         subject=_('Activate your account'),
-        message=activation_link,
-        from_email=settings.EMAIL_HOST_USER,
-        recipient_list=[user.email]
+        link_path='/account/activate/{uid}/{token}/'
     )
 
 def user_change_password(request: Request):
@@ -482,13 +478,8 @@ def user_logout(request: Request):
         key=key
     )    
     try:
-        outstanding_tokens = get_outstanding_token_by_filter_method(
-            user=request.user
-        )
-        for token in outstanding_tokens:
-            get_or_create_blacklisted_token(token=token)
-
-        get_device(
+        _blacklist_user_refresh_tokens(request.user)
+        get_device_by_all_objects_method_and_filter(
             user=request.user, 
             fingerprint__key=key
         ).delete()
@@ -504,25 +495,44 @@ def user_logout(request: Request):
             code='logout_unsuccessful'
         )
 
-def user_activation_account(uidb64, token):
-    try:
-        uid = urlsafe_base64_decode(uidb64).decode()
-        user = get_user(pk=uid)
-    except:
+def _blacklist_user_refresh_tokens(user):
+    outstanding_tokens = get_outstanding_token_by_filter_method(user=user)
+    for token in outstanding_tokens:
+        get_or_create_blacklisted_token(token=token)
+
+def _get_user_from_verification_link(uidb64, token, include_deleted=False):
+    if (
+        not isinstance(uidb64, str)
+        or not uidb64
+        or not isinstance(token, str)
+        or not token
+    ):
         raise ValidationExecption(
             detail=_('Invalid link or expiration time has passed'),
             code='invalid_link'
         )
 
-    if default_token_generator.check_token(user, token):
-        user.is_active = True
-        user.save(update_fields=['is_active'])
-        
-    else:
+    try:
+        uid = urlsafe_base64_decode(uidb64).decode()
+        get_user_by_id = (
+            get_user_by_all_objects_method if include_deleted else get_user
+        )
+        user = get_user_by_id(pk=uid)
+    except (TypeError, ValueError, ValidationError):
+        user = None
+
+    if not user or not default_token_generator.check_token(user, token):
         raise ValidationExecption(
             detail=_('Invalid link or expiration time has passed'),
             code='invalid_link'
         )
+
+    return user
+
+def user_activation_account(uidb64, token):
+    user = _get_user_from_verification_link(uidb64, token)
+    user.is_active = True
+    user.save(update_fields=['is_active'])
 
 def user_add_track_playlist(request, playlist_id):
     playlist_id = check_id_format(playlist_id)
@@ -543,40 +553,58 @@ def send_restore_account_email(email):
             detail=_('User not found in the archive data'),
             code='not_found'
         )
-    
-    uid = urlsafe_base64_encode(force_bytes(user.pk))
-    token = default_token_generator.make_token(user)
-    restore_link = f'https://{settings.DOMAIN}/account/restore/{uid}/{token}/'
 
-    send_mail(
+    _send_account_verification_email(
+        user=user,
         subject=_('Restore user account'),
-        message=restore_link,
-        from_email=settings.EMAIL_HOST_USER,
-        recipient_list=[email]
+        link_path='/account/restore/{uid}/{token}/'
     )
 
-def user_restore_account(uidb64, token):
-    try:
-        uid = urlsafe_base64_decode(uidb64).decode()
-        user = get_user_by_all_objects_method(pk=uid)
-    except:
-        raise ValidationExecption(
-            detail=_('Invalid link or expiration time has passed'),
-            code='invalid_link'
-        )
+def send_remove_account_email(user):
+    _send_account_verification_email(
+        user=user,
+        subject=_('Remove user account'),
+        link_path='/account/remove/{uid}/{token}/'
+    )
 
-    if default_token_generator.check_token(user, token):
-        user.deleted = False
+def _send_account_verification_email(user, subject, link_path):
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    verification_link = (
+        f'https://{settings.DOMAIN}'
+        f'{link_path.format(uid=uid, token=token)}'
+    )
+
+    send_mail(
+        subject=subject,
+        message=verification_link,
+        from_email=settings.EMAIL_HOST_USER,
+        recipient_list=[user.email]
+    )
+
+def user_remove_account(uidb64, token):
+    user = _get_user_from_verification_link(
+        uidb64,
+        token,
+        include_deleted=True
+    )
+    with transaction.atomic():
+        _blacklist_user_refresh_tokens(user)
+        get_device_by_all_objects_method_and_filter(user=user).delete()
+        user.deleted = True
         user.save(update_fields=['deleted'])
-        
-    else:
-        raise ValidationExecption(
-            detail=_('Invalid link or expiration time has passed'),
-            code='invalid_link'
-        )
+
+def user_restore_account(uidb64, token):
+    user = _get_user_from_verification_link(
+        uidb64,
+        token,
+        include_deleted=True
+    )
+    user.deleted = False
+    user.save(update_fields=['deleted'])
 
 def get_user_liked_track(request):
-    track_preferences = TrackPreference.objects.filter(
+    track_preferences = get_track_preference_by_filter_method(
         liked=request.user
     ).select_related('track')
     tracks = [track_preference.track for track_preference in track_preferences]
