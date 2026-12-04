@@ -58,5 +58,15 @@ authentication_urls = [
         'auth/restore/confirm/',
         api_auth_views.UserRestoreAccountView.as_view(),
         name='user-restore-account'
+    ),
+    path(
+        'auth/remove/',
+        api_auth_views.UserRemoveAccountView.as_view(),
+        name='user-remove-account'
+    ),
+    path(
+        'auth/remove/confirm/',
+        api_auth_views.UserRemoveAccountConfirmView.as_view(),
+        name='user-remove-account-confirm'
     )
 ]
