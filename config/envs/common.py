@@ -218,8 +218,8 @@ SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(hours=1.5),
     'REFRESH_TOKEN_LIFETIME': timedelta(weeks=1),
     
-    'TOKEN_OBTAIN_SERIALIZER': 'apps.api.v1.account.serializers.frontend.CustomTokenObtainPairSerializer',
-    'TOKEN_REFRESH_SERIALIZER': 'apps.api.v1.account.serializers.frontend.CustomTokenRefreshSerializer',
+    'TOKEN_OBTAIN_SERIALIZER': 'apps.api.v1.account.serializers.auth.CustomTokenObtainPairSerializer',
+    'TOKEN_REFRESH_SERIALIZER': 'apps.api.v1.account.serializers.auth.CustomTokenRefreshSerializer',
 }
 
 # Media settings
