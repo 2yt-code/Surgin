@@ -4,6 +4,7 @@ from apps.api.v1.account.selectors import get_album_by_filter_method, get_track_
 from apps.api.v1.core.album.serializers import AlbumBasicInformationSerializer
 from apps.api.v1.core.track.models import Track
 
+
 class TrackSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=200)
     cover = serializers.ImageField()
@@ -55,3 +56,10 @@ class TrackByIDSerializer(serializers.ModelSerializer):
             'play_count',
             'created'
         ]
+
+class TrackPreferenceSerializer(serializers.ModelSerializer):
+    track = serializers.SlugRelatedField(
+        many=True,
+        read_only=True,
+        slug_field='title'
+    )

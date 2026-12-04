@@ -5,7 +5,7 @@ from apps.api.v1.account.models import Device, FingerPrint
 from apps.api.v1.core.album.models import Album
 from apps.api.v1.core.artist.models import Artist, ArtistFollow
 from apps.api.v1.core.playlist.models import Playlist
-from apps.api.v1.core.track.models import Track, TrackCredit
+from apps.api.v1.core.track.models import Track, TrackCredit, TrackPreference
 
 
 User = get_user_model()
