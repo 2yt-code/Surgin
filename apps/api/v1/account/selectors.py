@@ -35,11 +35,8 @@ def create_device(**kwargs):
     except: return None
     return obj
 
-def get_outstanding_token(**kwargs):
-    try:
-        obj = OutstandingToken.objects.get(**kwargs)
-    except OutstandingToken.DoesNotExist:
-        return None
+def get_outstanding_token_by_filter_method(**kwargs):
+    obj = OutstandingToken.objects.filter(**kwargs)
     return obj
 
 def get_or_create_blacklisted_token(**kwargs):

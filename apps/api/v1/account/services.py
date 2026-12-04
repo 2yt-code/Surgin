@@ -25,7 +25,7 @@ from apps.api.v1.account.selectors import (
     get_fingerprint, 
     get_or_create_artist_follow,
     get_or_create_blacklisted_token,
-    get_outstanding_token, 
+    get_outstanding_token_by_filter_method, 
     get_playlist,
     get_user,
     get_user_by_all_objects_method
@@ -95,6 +95,7 @@ def get_client_ip(request: Request):
     return ip
 
 def trust_score_tracker(obj: FingerPrint, status: str): # TODO
+    if obj.trust_score >= 100: return
     match status:
         # invalid or failed section
         case 'login_failed':
@@ -191,16 +192,12 @@ def check_login_process(request: Request, *args, **kwargs):
             get_client_ip(request) == device_model.ip_address or 
             fingerprint_model.trust_score >=50
         ): raise
-        fingerprint_model.trust_score += 1
 
         user = kwargs.get('user')
         user.last_login = timezone.now()
         user.save(update_fields=['last_login'])
 
-        fingerprint_model.save(update_fields=[
-            'last_verified_at',
-            'trust_score'
-        ])
+        fingerprint_model.save(update_fields=['last_verified_at'])
         device_model.save(update_fields=['last_seen'])
 
         return True
@@ -224,17 +221,16 @@ def check_fingerprint(request: Request, *args, **kwargs):
         device_model = fingerprint_model.device
         device_model.last_seen = timezone.now()
         if not device_model.is_active: raise
-        if (
+        if not (
             get_client_ip(request) == device_model.ip_address or 
             fingerprint_model.trust_score >=50
-        ): fingerprint_model.trust_score += 1
+        ): raise
 
-        fingerprint_model.save(update_fields=[
-            'last_verified_at', 
-            'trust_score'
-        ])
+        fingerprint_model.save(update_fields=['last_verified_at'])
         device_model.save(update_fields=['last_seen'])
 
+        if fingerprint_model:
+            trust_score_tracker(fingerprint_model, status='check_fingerprint_success')
         return True
     except:
         if fingerprint_model:
@@ -484,7 +480,7 @@ def user_logout(request: Request):
         key=key
     )    
     try:
-        outstanding_tokens = get_outstanding_token(
+        outstanding_tokens = get_outstanding_token_by_filter_method(
             user=request.user
         )
         for token in outstanding_tokens:
