@@ -1,3 +1,4 @@
+from django.core.validators import MaxValueValidator
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 from django.utils import timezone
@@ -113,9 +114,10 @@ class FingerPrint(BaseModel):
         unique=True,
         db_index=True
     )
-    trust_score = models.IntegerField(
-        _('trust level'), 
-        default=50
+    trust_score = models.FloatField(
+        _('trust level'),
+        default=50,
+        validators=[MaxValueValidator(100.0)]
     )
     last_verified_at = models.DateTimeField(
         auto_now_add=True
