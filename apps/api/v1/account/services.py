@@ -34,6 +34,7 @@ from apps.api.v1.account.selectors import (
     get_user_by_all_objects_method
 )
 from apps.api.v1.account.selectors import get_track
+from apps.api.v1.core.track.models import TrackPreference
 from apps.api.v1.core.track.serializers.serializer import TrackBasicInformationSerializer
 from apps.api.v1.account.serializers.auth import (
     UserChangePasswordSerializer, 
@@ -610,3 +611,42 @@ def get_user_liked_track(request):
     tracks = [track_preference.track for track_preference in track_preferences]
     serializer = TrackBasicInformationSerializer(instance=tracks, many=True)
     return serializer.data
+
+def add_user_liked_track(request: Request, track_id):
+    track = get_track(pk=track_id)
+    if not track:
+        raise NotFoundExecption(
+            detail=_('Track not found'),
+            code='not_found'
+        )
+
+    track_preference, _ = TrackPreference.objects.get_or_create(track=track)
+    track_preference.liked.add(request.user)
+
+def delete_user_liked_track_by_id(request: Request, track_id: str):
+    try:
+        track_id = uuid.UUID(track_id)
+    except (TypeError, ValueError, AttributeError):
+        raise ValidationExecption(
+            detail=_('The ID format is incorrect'),
+            code='invalid_id_format'
+        )
+
+    track = get_track(pk=track_id)
+    if not track:
+        raise NotFoundExecption(
+            detail=_('Track not found'),
+            code='not_found'
+        )
+
+    track_preference = get_track_preference_by_filter_method(
+        track=track,
+        liked=request.user
+    ).first()
+    if not track_preference:
+        raise NotFoundExecption(
+            detail=_('Liked track not found'),
+            code='not_found'
+        )
+
+    track_preference.liked.remove(request.user)

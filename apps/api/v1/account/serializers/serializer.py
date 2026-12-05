@@ -105,6 +105,9 @@ class UserPlaylistsRetrieveSerializer(serializers.ModelSerializer):
 class UserPlaylistTrackByIDCreateSerializer(serializers.Serializer):
     track_id = serializers.UUIDField()
 
+class UserLikedTrackCreateSerializer(serializers.Serializer):
+    track_id = serializers.UUIDField()
+
 class UserPlaylistCreateSerializer(serializers.Serializer): # TODO
     name = serializers.CharField(max_length=50)
     description = serializers.CharField(max_length=300)

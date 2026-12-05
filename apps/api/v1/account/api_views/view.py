@@ -8,7 +8,10 @@ from rest_framework import (
     views
 )
 
-from apps.api.v1.account.serializers.serializer import UserSerializer
+from apps.api.v1.account.serializers.serializer import (
+    UserLikedTrackCreateSerializer,
+    UserSerializer
+)
 from apps.api.v1.account.selectors import get_user_all
 from apps.api.v1.account.schemas import (
     USER_FOLLOWING, 
@@ -26,6 +29,8 @@ from apps.api.v1.account.services import (
     delete_user_following, 
     delete_user_playlist_by_id, 
     delete_user_playlist_track_by_id, 
+    delete_user_liked_track_by_id,
+    add_user_liked_track,
     get_user_following,
     get_user_liked_track, 
     get_user_playlist, 
@@ -121,4 +126,20 @@ class UserLikedTrackView(views.APIView):
     def get(self, request):
         data = get_user_liked_track(request)
         return Response(data)
+
+    def post(self, request):
+        serializer = UserLikedTrackCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        add_user_liked_track(
+            request,
+            serializer.validated_data.get('track_id')
+        )
+        return Response(status=status.HTTP_200_OK)
+
+class UserLikedTrackByIdView(views.APIView):
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def delete(self, request, track_id):
+        delete_user_liked_track_by_id(request, track_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
         

@@ -46,6 +46,11 @@ user_urls = [
         'user/liked-track/',
         api_user_views.UserLikedTrackView.as_view(),
         name='user-liked-track-account'
+    ),
+    path(
+        'user/liked-track/<str:track_id>/',
+        api_user_views.UserLikedTrackByIdView.as_view(),
+        name='user-liked-track-by-id-account'
     )
 ]
 
