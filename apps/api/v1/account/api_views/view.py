@@ -136,7 +136,8 @@ class UserLikedTrackView(views.APIView):
         )
         return Response(status=status.HTTP_200_OK)
 
-class UserLikedTrackByIdView(views.APIView):
+@USER_LIKED_SONGS
+class UserLikedTrackByIDView(views.APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
     def delete(self, request, track_id):
