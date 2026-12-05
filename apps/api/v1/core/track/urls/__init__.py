@@ -1,2 +1,2 @@
 from .admin import *
-from .frontend import *
+from .url import *

@@ -34,7 +34,7 @@ from apps.api.v1.account.selectors import (
     get_user_by_all_objects_method
 )
 from apps.api.v1.account.selectors import get_track
-from apps.api.v1.core.track.serializers.frontend import TrackBasicInformationSerializer
+from apps.api.v1.core.track.serializers.serializer import TrackBasicInformationSerializer
 from apps.api.v1.account.serializers.auth import (
     UserChangePasswordSerializer, 
     CustomTokenObtainSerializer
