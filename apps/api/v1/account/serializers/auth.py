@@ -19,7 +19,7 @@ from apps.api.v1.account.selectors import get_fingerprint
 import utils
 
 
-User = get_user_model
+User = get_user_model()
 
 class CustomTokenObtainSerializer(TokenObtainSerializer):
     default_error_messages = {

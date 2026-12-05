@@ -10,7 +10,7 @@ from apps.api.v1.account.managers import UserActiveManager
 from apps.api.v1.core.managers import ActiveManager
 from apps.api.v1.core.artist.models import Artist
 from apps.api.v1.core.models import BaseModel
-from apps.api.v1.core.track.models import Genre, Track, TrackPreference
+from apps.api.v1.core.track.models import Genre, Track
 
 
 class Membership(BaseModel, AbstractUser):
