@@ -57,11 +57,11 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt.token_blacklist',
     
     # v1
-    'apps.api.v1.account',
-    'apps.api.v1.core.artist',
-    'apps.api.v1.core.album',
-    'apps.api.v1.core.playlist',
-    'apps.api.v1.core.track',
+    'api.v1.account',
+    'api.v1.core.artist',
+    'api.v1.core.album',
+    'api.v1.core.playlist',
+    'api.v1.core.track',
     
     # password reset
     'django_rest_passwordreset',
@@ -197,7 +197,7 @@ REST_FRAMEWORK = {
     'EXCEPTION_HANDLER': 'config.exceptions_handler.custom_exception_handler',
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'apps.api.v1.account.auth_model.CustomJWTAuthentication',
+        'api.v1.account.auth_model.CustomJWTAuthentication',
     ],
     'DEFAULT_THROTTLE_RATES': {
         'user': '1/minute',
@@ -218,8 +218,8 @@ SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(hours=1.5),
     'REFRESH_TOKEN_LIFETIME': timedelta(weeks=1),
     
-    'TOKEN_OBTAIN_SERIALIZER': 'apps.api.v1.account.serializers.auth.CustomTokenObtainPairSerializer',
-    'TOKEN_REFRESH_SERIALIZER': 'apps.api.v1.account.serializers.auth.CustomTokenRefreshSerializer',
+    'TOKEN_OBTAIN_SERIALIZER': 'api.v1.account.serializers.auth.CustomTokenObtainPairSerializer',
+    'TOKEN_REFRESH_SERIALIZER': 'api.v1.account.serializers.auth.CustomTokenRefreshSerializer',
 }
 
 # Media settings
