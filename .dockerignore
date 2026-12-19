@@ -1,0 +1,9 @@
+.git
+.env
+.pg_service.conf
+.pgpass
+db.sqlite3
+venv
+media
+__pycashe__
+.vscode

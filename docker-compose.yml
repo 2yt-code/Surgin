@@ -1,0 +1,46 @@
+
+
+
+
+
+
+services:
+  django:
+    restart: "on-failure"
+    container_name: django
+    build: 
+      context: .
+      dockerfile: Dockerfile/development/Dockerfile
+    volumes:
+      - .:/app/
+      - ./config/.pg_service.conf:/etc/postgresql/pg_service.conf:ro
+      - ./config/.pgpass:/config/.pgpass:ro
+    environment:
+      PGSERVICEFILE: /etc/postgresql/pg_service.conf
+      PGPASSFILE: /etc/postgresql/.pgpass
+    depends_on:
+      - database
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    networks:
+      - backend
+    
+  database:
+    restart: "on-failure"
+    image: docker.arvancloud.ir/postgres:15.20-alpine3.24
+    container_name: database
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql/data
+    networks:
+      - backend
+    
+volumes:
+  database:
+networks:
+  backend:
