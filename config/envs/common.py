@@ -106,29 +106,12 @@ ASGI_APPLICATION = 'config.asgi.application'
 # Database
 # https://docs.djangoproject.com/en/4.2/ref/settings/#databases
 
-DB_ENGINE = env('DB_ENGINE')
-
-# Database
-if DB_ENGINE == 'mysql':
-    import pymysql
-
-    pymysql.install_as_MySQLdb()
-    DATABASES = {
-        'default': env.db()
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'OPTIONS': {'service': 'development'},
     }
-
-elif DB_ENGINE == 'postgresql':
-    DATABASES = {
-        'default': env.db()
-    }
-
-else:
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
-        }
-    }
+}
 
 # Password validation
 # https://docs.djangoproject.com/en/4.2/ref/settings/#auth-password-validators
@@ -147,7 +130,6 @@ AUTH_PASSWORD_VALIDATORS = [
         'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
     },
 ]
-
 
 # Internationalization
 # https://docs.djangoproject.com/en/4.2/topics/i18n/
@@ -194,7 +176,7 @@ REST_FRAMEWORK = {
     'DEFAULT_FILTER_BACKENDS': [
         'django_filters.rest_framework.DjangoFilterBackend'
     ],
-    'EXCEPTION_HANDLER': 'config.exceptions_handler.custom_exception_handler',
+    'EXCEPTION_HANDLER': 'config.response_handler.custom_exception_handler',
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'api.v1.account.auth_model.CustomJWTAuthentication',
