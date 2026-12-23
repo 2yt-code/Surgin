@@ -46,8 +46,13 @@ authentication_urls = [
     ),
     path(
         'auth/activate/',
-        api_auth_views.UserActivationAccountView.as_view(),
+        api_auth_views.UserActivateAccountView.as_view(),
         name='user-activate-account'
+    ),
+    path(
+        'auth/activate/confirm/',
+        api_auth_views.UserActivationAccountConfirmView.as_view(),
+        name='user-activate-account-confirm'
     ),
     path(
         'auth/restore/',
