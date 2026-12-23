@@ -1,7 +1,13 @@
 from django.db import models
 
 
-class SoftDeleteQuerySet(models.QuerySet):
+class CustomQuerySet(models.QuerySet):
+    def activate(self):
+        return self.update(
+            deleted=False,
+            is_active=True
+        )
+
     def soft_delete(self):
         return self.update(
             deleted=True
