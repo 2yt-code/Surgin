@@ -5,7 +5,11 @@ from api.v1.account.models import Device, FingerPrint
 from api.v1.core.album.models import Album
 from api.v1.core.artist.models import Artist, ArtistFollow
 from api.v1.core.playlist.models import Playlist, PlaylistFolder
-from api.v1.core.track.models import Track, TrackCredit, TrackPreference
+from api.v1.core.track.models import (
+    Track, 
+    TrackCredit, 
+    TrackPreference
+)
 
 
 User = get_user_model()
@@ -142,6 +146,13 @@ def get_track_preference_by_filter_method(**kwargs):
     obj = TrackPreference.objects.filter(**kwargs)
     return obj
 
+def get_track_preference(**kwargs):
+    try:
+        obj = TrackPreference.objects.get(**kwargs)
+    except TrackPreference.DoesNotExist:
+        return None
+    return obj
+
 def get_device_by_all_objects_method_and_filter(**kwargs):
     obj = Device.all_objects.filter(**kwargs)
     return obj
@@ -156,4 +167,8 @@ def get_playlist_folder_all():
 
 def get_playlist_all():
     obj = Playlist.objects.all()
+    return obj
+
+def get_user_by_filter_method(**kwargs):
+    obj = User.objects.filter(**kwargs)
     return obj
