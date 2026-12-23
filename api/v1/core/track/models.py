@@ -4,7 +4,6 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from api.v1.core.artist.models import Artist, CreditRole
-from api.v1.core.managers import ActiveManager
 from api.v1.core.models import BaseModel
 from api.v1.core.track.constants import ALLOWED_AUDIO_FORMATS
 
@@ -59,8 +58,6 @@ class Track(BaseModel):
         _('duration'),
         db_index=True,
     )
-    objects = ActiveManager()
-    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('track')
@@ -92,8 +89,6 @@ class TrackPreference(BaseModel):
         related_query_name='disliked_track',
         blank=True
     )
-    objects = ActiveManager()
-    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('track preference')
@@ -128,8 +123,6 @@ class TrackCredit(BaseModel):
     credited_as = models.DateField(
         _('credited')
     )
-    objects = ActiveManager()
-    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('track credit')
@@ -170,8 +163,6 @@ class TrackRelease(BaseModel):
         null=True,
         blank=True
     )
-    objects = ActiveManager()
-    all_objects = models.Manager()
     
     class Meta:
         verbose_name = _('track release')
@@ -212,8 +203,6 @@ class Genre(BaseModel):
         _('is active'),
         default=True
     )
-    objects = ActiveManager()
-    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('genre')
