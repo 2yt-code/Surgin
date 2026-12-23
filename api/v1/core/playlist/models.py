@@ -2,7 +2,6 @@ from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from api.v1.core.managers import ActiveManager
 from api.v1.core.models import BaseModel
 from api.v1.core.track.models import Track
 
@@ -52,8 +51,6 @@ class Playlist(BaseModel):
         related_query_name='playlist_tracks',
         blank=True
     )
-    objects = ActiveManager()
-    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('playlist')
@@ -70,6 +67,13 @@ class PlaylistFolder(BaseModel):
         verbose_name=_('owner'),
         related_name='owned_playlist_folders',
         related_query_name='owned_playlist_folders'
+    )
+    collaborators = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        verbose_name=_('collaborators'),
+        related_name='collaborative_playlist_folders',
+        related_query_name='collaborative_playlist_folders',
+        blank=True
     )
     name = models.CharField(
         _('name'),
@@ -106,8 +110,6 @@ class PlaylistFolder(BaseModel):
         related_query_name='folders',
         blank=True
     )
-    objects = ActiveManager()
-    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('playlist folder')
