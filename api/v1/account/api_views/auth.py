@@ -16,9 +16,11 @@ from django_rest_passwordreset.views import (
     ResetPasswordRequestToken
 )
 
+from api.v1.account.utils.fingerprint import scheme_key
 from api.v1.account.serializers.auth import (
     UserRegisterSerializer,
-    UserActivationAccountSerializer,
+    UserActivateAccountSerializer,
+    UserActivationAccountConfirmSerializer,
     UserSendEmailRestoreAccountSerializer,
     UserRestoreAccountSerializer,
     UserRemoveAccountConfirmSerializer
@@ -32,6 +34,7 @@ from api.v1.account.services import (
     set_auth_cookies,
     clear_auth_cookie,
     set_access_token,
+    send_account_activation_email,
     send_restore_account_email, 
     send_remove_account_email,
     user_activation_account, 
@@ -44,6 +47,7 @@ from api.v1.account.schemas import (
     LOGIN_SCHEMA, 
     TOKEN_REFRESH, 
     USER_ACTIVATION, 
+    USER_ACTIVATE_ACCOUNT,
     USER_CHANGE_PASSWORD, 
     USER_LOGOUT, 
     USER_REGISTER, 
@@ -55,7 +59,6 @@ from api.v1.account.schemas import (
     USER_REMOVE_ACCOUNT,
     USER_REMOVE_ACCOUNT_CONFIRM
 )
-import utils
 
 
 @USER_RESET_PASSWORD_VALIDATE_TOKEN
@@ -93,7 +96,7 @@ class CustomTokenObtainPairView(TokenViewBase):
         device_model = get_device(pk=serializer.validated_data.get('device_id'))
         if not device_model:
             device_model = get_fingerprint(
-                key=utils.fingerprint.scheme_key(request)
+                key=scheme_key(request)
             ).device
 
         set_auth_cookies(
@@ -134,13 +137,23 @@ class UserRegisterView(generics.CreateAPIView):
         return Response(status=status.HTTP_201_CREATED)
 
 @USER_ACTIVATION
-class UserActivationAccountView(views.APIView):
+class UserActivationAccountConfirmView(views.APIView):
     def post(self, request):
-        serializer = UserActivationAccountSerializer(data=request.data)
+        serializer = UserActivationAccountConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user_activation_account(
             uidb64=serializer.validated_data.get('uid'),
             token=serializer.validated_data.get('token'),
+        )
+        return Response(status=status.HTTP_200_OK)
+
+@USER_ACTIVATE_ACCOUNT
+class UserActivateAccountView(views.APIView):
+    def post(self, request):
+        serializer = UserActivateAccountSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        send_account_activation_email(
+            email=serializer.validated_data.get('email')
         )
         return Response(status=status.HTTP_200_OK)
 
