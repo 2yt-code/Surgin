@@ -43,6 +43,11 @@ user_urls = [
         name='user-playlist-by-id-account'
     ),
     path(
+        'user/playlist/<str:playlist_id>/collaborator/',
+        api_user_views.UserPlaylistCollaborator.as_view(),
+        name='user-playlist-collaborator'
+    ),
+    path(
         'user/playlist-folder/',
         api_user_views.UserPlaylistFolderView.as_view(),
         name='user-playlist-folders-account'
@@ -54,12 +59,12 @@ user_urls = [
     ),
     path(
         'user/playlist-folder/<str:folder_id>/playlist/<str:playlist_id>/',
-        api_user_views.UserPlaylistFolderPlaylistView.as_view(),
+        api_user_views.UserPlaylistFolderPlaylistByIDView.as_view(),
         name='user-playlist-folder-playlist'
     ),
     path(
-        'user/playlist-folder/<str:folder_id>/subfolders/',
-        api_user_views.UserPlaylistFolderSubfoldersView.as_view(),
+        'user/playlist-folder/<str:folder_id>/subfolder/',
+        api_user_views.UserPlaylistFolderSubfolderByIDView.as_view(),
         name='user-playlist-folder-subfolders-account'
     ),
     path(
