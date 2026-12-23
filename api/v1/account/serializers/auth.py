@@ -2,9 +2,10 @@ from typing import Dict, Any
 
 from django.contrib.auth.models import update_last_login
 from django.utils.translation import gettext_lazy as _
+from django.contrib.auth import get_user_model
+from rest_framework import status
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
-from django.contrib.auth import get_user_model
 from rest_framework import (
     exceptions, 
     serializers
@@ -14,9 +15,10 @@ from rest_framework_simplejwt.serializers import (
     TokenRefreshSerializer
 )
 
+from config.response_handler import APIExceptionHandler
+from api.v1.account.utils.fingerprint import scheme_key
 from api.v1.account.constants import RESERVED_NAMES
 from api.v1.account.selectors import get_fingerprint
-import utils
 
 
 User = get_user_model()
@@ -34,7 +36,7 @@ class CustomTokenObtainPairSerializer(CustomTokenObtainSerializer):
         from api.v1.account.services import get_device_id, login_account
         data = super().validate(attrs)
         request = self.context.get('request')
-        key = utils.fingerprint.scheme_key(request)
+        key = scheme_key(request)
         device_id = get_device_id(request)
         login_user_data = login_account(
             user=self.user,
@@ -64,7 +66,7 @@ class CustomTokenRefreshSerializer(TokenRefreshSerializer):
 
         request = self.context.get('request')
         device_id = get_device_id(request)
-        key = utils.fingerprint.scheme_key(request)
+        key = scheme_key(request)
         fingerprint = get_fingerprint(
             device__pk=device_id,
             key=key
@@ -123,22 +125,25 @@ class UserRegisterSerializer(serializers.ModelSerializer):
 
     def validate(self, data):
         if data['email'].strip().casefold() in RESERVED_NAMES:
-            raise serializers.ValidationError(
+            raise APIExceptionHandler(
                 detail=_('This email is reserved'),
-                code='email_reserved'
+                code='email_reserved',
+                status=status.HTTP_400_BAD_REQUEST
                 )
 
         if data['username'].strip().casefold() in RESERVED_NAMES:
-            raise serializers.ValidationError(
+            raise APIExceptionHandler(
                 detail=_('This username is reserved'),
-                code='username_reserved'
+                code='username_reserved',
+                status=status.HTTP_400_BAD_REQUEST
             )
 
         if data['password'] != data['confirm_password']:
             raise serializers.ValidationError(
                 detail=_('This password must match'),
-                code='password_must_match'
-                )
+                code='password_must_match',
+                status=status.HTTP_400_BAD_REQUEST
+            )
         return data
 
     def create(self, validated_data):
@@ -151,9 +156,12 @@ class UserChangePasswordSerializer(serializers.Serializer):
     old_password = serializers.CharField(max_length=128)
     new_password = serializers.CharField(max_length=128)
 
-class UserActivationAccountSerializer(serializers.Serializer):
+class UserActivationAccountConfirmSerializer(serializers.Serializer):
     token = serializers.CharField(max_length=40)
     uid = serializers.CharField()
+
+class UserActivateAccountSerializer(serializers.Serializer):
+    email = serializers.EmailField()
 
 class UserRestoreAccountSerializer(serializers.Serializer):
     token = serializers.CharField(max_length=40)
