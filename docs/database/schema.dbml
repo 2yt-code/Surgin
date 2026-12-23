@@ -1,0 +1,280 @@
+Table membership {
+  id uuid [pk]
+  password varchar(128) [null]
+  last_login timestamp [null]
+  is_superuser boolean [not null, default: false]
+  username varchar(150) [not null, unique]
+  first_name varchar(150) [not null]
+  last_name varchar(150) [not null]
+  email varchar(254) [not null, unique]
+  is_staff boolean [not null, default: false]
+  is_active boolean [not null, default: true]
+  date_joined timestamp [not null]
+  language varchar(2) [not null]
+  premium boolean [not null, default: false]
+  avatar varchar(100) [null]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+}
+
+Table device {
+  id uuid [pk]
+  user_id uuid [not null]
+  device_name varchar(512) [not null]
+  is_active boolean [not null, default: true]
+  last_seen timestamp [not null]
+  ip_address inet [not null]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+}
+
+Table fingerprint {
+  id uuid [pk]
+  device_id uuid [not null, unique]
+  key varchar(64) [not null, unique]
+  trust_score double [not null, default: 50]
+  last_verified_at timestamp [not null]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+
+  indexes {
+    trust_score
+  }
+}
+
+Table user_preferences {
+  id uuid [pk]
+  user_id uuid [not null, unique]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+}
+
+Table artist {
+  id uuid [pk]
+  name varchar(25) [not null]
+  bio text [null]
+  avatar varchar(100) [null]
+  cover varchar(100) [null]
+  popularity smallint [not null, default: 0]
+  verified boolean [not null, default: false]
+  artist_type varchar(10) [not null, default: 'individual']
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+}
+
+Table artist_membership {
+  id uuid [pk]
+  user_id uuid [not null]
+  artist_id uuid [not null]
+  role varchar(20) [not null, default: 'editor']
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+
+  indexes {
+    (user_id, artist_id) [unique, name: 'unique_artist_membership']
+  }
+}
+
+Table artist_group_member {
+  id uuid [pk]
+  group_id uuid [not null]
+  member_id uuid [not null]
+  joined_at date [null]
+  left_at date [null]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+
+  indexes {
+    (group_id, member_id) [unique, name: 'unique_artist_group_member']
+  }
+}
+
+Table artist_follow {
+  id uuid [pk]
+  user_id uuid [not null]
+  artist_id uuid [not null]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+
+  indexes {
+    (user_id, artist_id) [unique, name: 'unique_artist_follow']
+  }
+}
+
+Table credit_role {
+  id uuid [pk]
+  name varchar(100) [not null, unique]
+  description text [not null]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+}
+
+Table record_lable {
+  id uuid [pk]
+  name varchar(255) [not null, unique]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+
+}
+
+Table track {
+  id uuid [pk]
+  title varchar(200) [not null]
+  cover varchar(100) [null]
+  audio_file varchar(100) [not null]
+  description text [null]
+  play_count bigint [not null, default: 0]
+  is_published boolean [not null, default: true]
+  is_explicit boolean [not null, default: false]
+  duration interval [not null]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+
+  indexes {
+    title
+    play_count
+    duration
+  }
+}
+
+Table album {
+  id uuid [pk]
+  name varchar(100) [not null]
+  description text [null]
+  duration interval [null]
+  cover varchar(100) [null]
+  album_type varchar(20) [not null, default: 'album']
+  label_id uuid [null]
+  is_published boolean [not null, default: true]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+}
+
+Table album_credit {
+  id uuid [pk]
+  album_id uuid [not null]
+  artist_id uuid [not null]
+  role_id uuid [not null]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+
+  indexes {
+    (album_id, artist_id, role_id) [unique, name: 'unique_album_credit']
+  }
+}
+
+Table track_preference {
+  id uuid [pk]
+  track_id uuid [not null, unique]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+}
+
+Table track_credit {
+  id uuid [pk]
+  track_id uuid [not null]
+  artist_id uuid [not null]
+  role_id uuid [not null]
+  credited_as date [not null]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+
+  indexes {
+    (track_id, artist_id, role_id) [unique, name: 'unique_track_artist_role']
+  }
+}
+
+Table track_release {
+  id uuid [pk]
+  track_id uuid [not null, unique]
+  status varchar(20) [not null, default: 'draft']
+  release_date timestamp [null]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+}
+
+Table genre {
+  id uuid [pk]
+  name varchar(100) [not null, unique]
+  description text [not null]
+  baner varchar(100) [null]
+  parent_id uuid [null]
+  is_active boolean [not null, default: true]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+}
+
+Table playlist {
+  id uuid [pk]
+  owner_id uuid [not null]
+  name varchar(50) [not null, unique]
+  description text [null]
+  baner varchar(100) [null]
+  is_public boolean [not null, default: false]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+}
+
+Table playlist_folder {
+  id uuid [pk]
+  owner_id uuid [not null]
+  name varchar(50) [not null, unique]
+  description text [null]
+  baner varchar(100) [null]
+  parent_id uuid [null]
+  updated timestamp [null]
+  created timestamp [not null]
+  deleted boolean [not null, default: false]
+}
+
+Ref device_user: device.user_id > membership.id
+Ref fingerprint_device: fingerprint.device_id - device.id
+Ref user_preferences_user: user_preferences.user_id - membership.id
+Ref artist_membership_user: artist_membership.user_id > membership.id
+Ref artist_membership_artist: artist_membership.artist_id > artist.id
+Ref artist_group_member_group: artist_group_member.group_id > artist.id
+Ref artist_group_member_member: artist_group_member.member_id > artist.id
+Ref artist_follow_user: artist_follow.user_id > membership.id
+Ref artist_follow_artist: artist_follow.artist_id > artist.id
+Ref album_label: album.label_id > record_lable.id
+Ref album_credit_album: album_credit.album_id > album.id
+Ref album_credit_artist: album_credit.artist_id > artist.id
+Ref album_credit_role: album_credit.role_id > credit_role.id
+Ref track_preference_track: track_preference.track_id - track.id
+Ref track_credit_track: track_credit.track_id > track.id
+Ref track_credit_artist: track_credit.artist_id > artist.id
+Ref track_credit_role: track_credit.role_id > credit_role.id
+Ref track_release_track: track_release.track_id - track.id
+Ref genre_parent: genre.parent_id > genre.id
+Ref playlist_owner: playlist.owner_id > membership.id
+Ref playlist_folder_owner: playlist_folder.owner_id > membership.id
+Ref playlist_folder_parent: playlist_folder.parent_id > playlist_folder.id
+Ref user_preferences_artists_favorite: user_preferences.id <> artist.id
+Ref user_preferences_tracks_favorite: user_preferences.id <> track.id
+Ref user_preferences_genre_favorite: user_preferences.id <> genre.id
+Ref album_tracks: album.id <> track.id
+Ref playlist_collaborators: playlist.id <> membership.id
+Ref playlist_tracks: playlist.id <> track.id
+Ref playlist_folder_collaborators: playlist_folder.id <> membership.id
+Ref playlist_folder_playlists: playlist_folder.id <> playlist.id
+Ref track_genres: track.id <> genre.id
+Ref track_preference_liked: track_preference.id <> membership.id
+Ref track_preference_disliked: track_preference.id <> membership.id
