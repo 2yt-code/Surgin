@@ -2,7 +2,6 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from api.v1.core.artist.models import Artist, CreditRole
-from api.v1.core.managers import ActiveManager
 from api.v1.core.models import BaseModel
 from api.v1.core.track.models import Track
 
@@ -60,8 +59,6 @@ class Album(BaseModel):
         _('published'),
         default=True
     )
-    objects = ActiveManager()
-    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('album')
@@ -93,8 +90,6 @@ class AlbumCredit(BaseModel):
         related_name='album_credits',
         related_query_name='album_credits'
     )
-    objects = ActiveManager()
-    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('album credit')
@@ -116,8 +111,6 @@ class RecordLabel(BaseModel):
         max_length=255, 
         unique=True
     )
-    objects = ActiveManager()
-    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('record label')
