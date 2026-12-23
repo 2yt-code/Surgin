@@ -8,12 +8,21 @@ from django.utils.translation import gettext_lazy as _
 from django.contrib.auth.tokens import default_token_generator
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.utils.encoding import force_bytes
+from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
 import uuid
 
+from config.response_handler import APIExceptionHandler
+from api.v1.account.utils.fingerprint import scheme_key
+from api.v1.core.track.serializers.serializer import TrackBasicInformationSerializer
 from api.v1.account.paginations import UserPagination
 from api.v1.account.models import Device, FingerPrint
+from api.v1.account.selectors import get_track
+from api.v1.account.serializers.auth import (
+    UserChangePasswordSerializer, 
+    CustomTokenObtainSerializer
+)
 from api.v1.account.selectors import (
     create_device, 
     create_fingerprint, 
@@ -30,16 +39,11 @@ from api.v1.account.selectors import (
     create_playlist_folder,
     get_playlist_folder,
     get_playlist_folder_by_filter_method,
+    get_track_preference,
     get_track_preference_by_filter_method,
     get_user,
     get_user_by_all_objects_method,
     track_preference_get_or_create
-)
-from api.v1.account.selectors import get_track
-from api.v1.core.track.serializers.serializer import TrackBasicInformationSerializer
-from api.v1.account.serializers.auth import (
-    UserChangePasswordSerializer, 
-    CustomTokenObtainSerializer
 )
 from api.v1.account.serializers.serializer import (
     UserFollowingsCreateSerializer, 
@@ -52,15 +56,11 @@ from api.v1.account.serializers.serializer import (
     UserPlaylistByIDUpdateSerializer, 
     UserPlaylistCreateSerializer,
     UserPlaylistTrackByIDCreateSerializer, 
-    UserPlaylistsRetrieveSerializer
+    UserPlaylistsRetrieveSerializer,
+    UserPlaylistCollaboratorCreateSerializer,
+    UserRetrieveSerializer,
+    UserUpdateSerializer
 )
-from api.v1.account.execptions import (
-    AuthenticationExecption,
-    NotFoundExecption,
-    ServerExecption,
-    ValidationExecption
-)
-import utils
 
 
 ACCESS_TOKEN_MAX_AGE = 20 * 60
@@ -81,9 +81,10 @@ def check_id_format(id: str):
     try:
         id = uuid.UUID(id)
     except:
-        raise ValidationExecption(
+        raise APIExceptionHandler(
             detail=_('The ID format is incorrect'),
-            code='invalid_id_format'
+            code='invalid_id_format',
+            status=status.HTTP_400_BAD_REQUEST
         )
     return id
 
@@ -106,7 +107,7 @@ def get_client_ip(request: Request):
         ip = request.META.get('REMOTE_ADDR')
     return ip
 
-def trust_score_tracker(obj: FingerPrint, status: str): # TODO
+def trust_score_tracker(obj: FingerPrint, status: str):
     if obj.trust_score >= 100: return
     match status:
         # invalid or failed section
@@ -185,7 +186,7 @@ def set_auth_cookies(
 def check_login_process(request: Request, *args, **kwargs):
     try:
         device_id = get_device_id(request)
-        key = utils.fingerprint.scheme_key(request)
+        key = scheme_key(request)
         fingerprint_model = get_fingerprint(
             device__pk=device_id,
             key=key
@@ -219,7 +220,7 @@ def check_login_process(request: Request, *args, **kwargs):
 def check_fingerprint(request: Request, *args, **kwargs):
     try:
         device_id = get_device_id(request)
-        key = utils.fingerprint.scheme_key(request)
+        key = scheme_key(request)
         fingerprint_model = get_fingerprint(
             device__pk=device_id,
             key=key
@@ -274,9 +275,15 @@ def login_account(
                 if not fingerprint.device.pk == device_id:
                     if fingerprint:
                         trust_score_tracker(fingerprint, status='login_failed')
-                    raise AuthenticationExecption(
+
+                    raise APIExceptionHandler(
                         detail=CustomTokenObtainSerializer.default_error_messages['login_failed'],
-                        code='login_failed'
+                        code='login_failed',
+                        errors=dict(
+                            detail=_('device_id is not valid'),
+                            code='not_valid_device_id'
+                        ),
+                        status=status.HTTP_401_UNAUTHORIZED
                     )
                 
                 data['device_id'] = device_id
@@ -291,9 +298,15 @@ def login_account(
             if not login_valid: 
                 if fingerprint:
                     trust_score_tracker(fingerprint, status='login_failed')
-                raise AuthenticationExecption(
+
+                raise APIExceptionHandler(
                     detail=CustomTokenObtainSerializer.default_error_messages['login_failed'],
-                    code='login_failed'
+                    code='login_failed',
+                    errors=dict(
+                        detail=_('The user fingerprint analysis operation encountered an issue'),
+                        code='fingerprint_validation_error'
+                    ),
+                    status=status.HTTP_401_UNAUTHORIZED
                 )
 
         except:
@@ -311,22 +324,48 @@ def login_account(
             except:
                 if fingerprint:
                     trust_score_tracker(fingerprint, status='login_failed')
-                raise AuthenticationExecption(
+
+                raise APIExceptionHandler(
                     detail=CustomTokenObtainSerializer.default_error_messages['login_failed'],
-                    code='login_failed'
+                    code='login_failed',
+                    errors=dict(
+                        detail=_('Error creating user device and fingerprint'),
+                        code='fingerprint_and_device_setup_failed'
+                    )
                 )
         if fingerprint:
             trust_score_tracker(fingerprint, status='login_success')
         return data
 
 def create_user_account(**data):
-    data.pop('confirm_password')
-    user = create_user(**data)
-    user.set_password(data.get('password'))
-    user.is_active = False
-    user.save()
-    send_activation_email(user)
+    try:
+        data.pop('confirm_password')
+        user = create_user(**data)
+        user.set_password(data.get('password'))
+        user.is_active = False
+        user.save()
+        send_activation_email(user)
+    except:
+        raise APIExceptionHandler(
+            detail=_('Registration failed'),
+            code='registration_failed',
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
     return user
+
+def get_user_account(request):
+    serializer = UserRetrieveSerializer(instance=request.user)
+    return serializer.data
+
+def update_user_account(request):
+    serializer = UserUpdateSerializer(
+        instance=request.user,
+        data=request.data,
+        partial=True
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return serializer.validated_data
 
 def get_user_following(request: Request):
     artists = request.user.following.all()
@@ -345,9 +384,10 @@ def create_user_following(request: Request):
     serializer.is_valid(raise_exception=True)
     artist = get_artist(pk=serializer.validated_data.get('artist_id'))
     if not artist:
-        raise NotFoundExecption(
+        raise APIExceptionHandler(
             detail=_('Artist not found'),
-            code='not_found'
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
         )
         
     artist_follow = get_or_create_artist_follow(
@@ -366,9 +406,10 @@ def delete_user_following(request: Request, id: str):
         artist=artist
     )
     if not artist or not artist_follow:
-        raise NotFoundExecption(
+        raise APIExceptionHandler(
             detail=_('Artist not found'),
-            code='not_found'
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
         )
     artist_follow.delete()
     
@@ -397,25 +438,27 @@ def create_user_playlist(request: Request):
     serializer = UserPlaylistByIDRetrieveSerializer(instance=playlist)
     return serializer.data
 
-def get_user_playlist_by_id(id: str):
-    playlist_id = check_id_format(id)  
+def get_user_playlist_by_id(playlist_id: str):
+    playlist_id = check_id_format(playlist_id)  
     playlist = get_playlist(pk=playlist_id)
     if not playlist:
-        raise NotFoundExecption(
+        raise APIExceptionHandler(
             detail=_('Playlist not found'),
-            code='not_found'
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
         )
     
     serializer = UserPlaylistByIDRetrieveSerializer(instance=playlist)
     return serializer.data
 
-def delete_user_playlist_by_id(id: str):
+def delete_user_playlist_by_id(playlist_id: str):
     playlist_id = check_id_format(id)
     playlist = get_playlist(pk=playlist_id)
     if not playlist:
-        raise NotFoundExecption(
+        raise APIExceptionHandler(
             detail=_('Playlist not found'),
-            code='not_found'
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
         )
     playlist.delete()
 
@@ -423,11 +466,11 @@ def update_user_playlist_by_id(request: Request, playlist_id: str):
     playlist_id = check_id_format(playlist_id)
     playlist = get_playlist(pk=playlist_id)
     if not playlist:
-        raise NotFoundExecption(
+        raise APIExceptionHandler(
             detail=_('Playlist not found'),
-            code='not_found'
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
         )
-        
     serializer = UserPlaylistByIDUpdateSerializer(
         instance=playlist, 
         data=request.data, 
@@ -437,6 +480,49 @@ def update_user_playlist_by_id(request: Request, playlist_id: str):
     serializer.save()
     return serializer.validated_data
 
+def add_collaborator_playlist_by_id(request: Request, playlist_id: str):
+    playlist_id = check_id_format(playlist_id)
+    playlist = get_playlist(pk=playlist_id)
+    if not playlist_id:
+        raise APIExceptionHandler(
+            detail=_('Playlist not found'),
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
+        )
+    serializer = UserPlaylistCollaboratorCreateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    collaborator = get_user(pk=serializer.validated_data.get('user_id'))
+    playlist.collaborators.add(collaborator)
+
+def delete_user_playlist_subfolder_by_id(
+    request: Request,
+    parent_folder_id: str,
+    subfolder_id: str
+):
+    parent = get_playlist_folder(pk=parent_folder_id)
+    subfolder = get_playlist_folder(pk=subfolder_id)
+    if subfolder.parent_id != parent.pk:
+        raise APIExceptionHandler(
+            detail=_('Subfolder not found'),
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
+        )
+    subfolder.delete()
+
+def delete_user_playlist_track_by_id(playlist_id, track_id):
+    playlist_id = check_id_format(playlist_id)
+    track_id = check_id_format(track_id)
+    
+    playlist = get_playlist(pk=playlist_id)
+    track = get_track(pk=track_id)
+    if not playlist or not track:
+        raise APIExceptionHandler(
+            detail=_('Playlist or track not found'),
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
+        )
+    playlist.tracks.remove(track)
+
 def update_user_playlist_folder_by_id(request: Request, folder_id: str):
     folder_id = check_id_format(folder_id)
     folder = get_playlist_folder(
@@ -444,9 +530,10 @@ def update_user_playlist_folder_by_id(request: Request, folder_id: str):
         owner=request.user
     )
     if not folder:
-        raise NotFoundExecption(
+        raise APIExceptionHandler(
             detail=_('Playlist folder not found'),
-            code='not_found'
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
         )
     serializer = UserPlaylistFolderByIDUpdateSerializer(
         instance=folder, 
@@ -456,6 +543,21 @@ def update_user_playlist_folder_by_id(request: Request, folder_id: str):
     serializer.is_valid(raise_exception=True)
     serializer.save()
     return serializer.validated_data
+
+def user_add_track_playlist_by_id(request, playlist_id):
+    playlist_id = check_id_format(playlist_id)
+    playlist = get_playlist(pk=playlist_id)
+    if not playlist:
+        raise APIExceptionHandler(
+            detail=_('Playlist not found'),
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+    serializer = UserPlaylistTrackByIDCreateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    track = get_track(pk=serializer.validated_data.get('track_id'))
+    playlist.tracks.add(track)
 
 def get_user_playlist_folders(request: Request):
     folders = get_playlist_folder_by_filter_method(
@@ -473,7 +575,7 @@ def get_user_playlist_folder_by_id(request: Request, folder_id: str):
     serializer = UserPlaylistFolderByIDRetrieveSerializer(instance=folder)
     return serializer.data
 
-def _get_user_playlist_folder_by_id_playlist(
+def _get_user_playlist_and_playlist_folder(
     request: Request,
     folder_id: str,
     playlist_id: str
@@ -484,37 +586,19 @@ def _get_user_playlist_folder_by_id_playlist(
     folder = get_playlist_folder(request, folder_id)
     playlist = get_playlist(pk=playlist_id, owner=request.user)
     if not playlist:
-        raise NotFoundExecption(
+        raise APIExceptionHandler(
             detail=_('Playlist not found'),
-            code='not_found'
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
         )
     return folder, playlist
-
-def get_user_playlist_folder_playlist_by_id(
-    request: Request,
-    folder_id: str,
-    playlist_id: str
-):
-    folder, playlist = _get_user_playlist_folder_by_id_playlist(
-        request,
-        folder_id,
-        playlist_id
-    )
-    if not folder.playlists.filter(pk=playlist.pk).exists():
-        raise NotFoundExecption(
-            detail=_('Playlist not found in folder'),
-            code='not_found'
-        )
-    
-    serializer = UserPlaylistByIDRetrieveSerializer(instance=playlist)
-    return serializer.data
 
 def add_user_playlist_to_folder_by_id(
     request: Request,
     folder_id: str,
     playlist_id: str
 ):
-    folder, playlist = _get_user_playlist_folder_by_id_playlist(
+    folder, playlist = _get_user_playlist_and_playlist_folder(
         request,
         folder_id,
         playlist_id
@@ -529,25 +613,12 @@ def delete_user_playlist_from_folder_by_id(
     folder_id: str,
     playlist_id: str
 ):
-    folder, playlist = _get_user_playlist_folder_by_id_playlist(
+    folder, playlist = _get_user_playlist_and_playlist_folder(
         request,
         folder_id,
         playlist_id
     )
     folder.playlists.remove(playlist)
-
-def get_user_playlist_folder_subfolders(request: Request, folder_id: str):
-    folder_id = check_id_format(folder_id)
-    folder = update_user_playlist_folder_by_id(request, folder_id)
-    subfolders = get_playlist_folder_by_filter_method(
-        owner=request.user,
-        parent=folder
-    )
-    serializer = UserPlaylistFolderRetrieveSerializer(
-        instance=subfolders,
-        many=True
-    )
-    return serializer.data
 
 def _create_user_playlist_folder(request: Request, parent=None):
     serializer = UserPlaylistFolderCreateSerializer(data=request.data)
@@ -561,14 +632,16 @@ def _create_user_playlist_folder(request: Request, parent=None):
             owner=request.user
         )
         if not parent:
-            raise NotFoundExecption(
+            raise APIExceptionHandler(
                 detail=_('Parent playlist folder not found'),
-                code='not_found'
+                code='not_found',
+                status=status.HTTP_404_NOT_FOUND
             )
     elif parent is not None and parent_id and parent_id != parent.pk:
-        raise ValidationExecption(
+        raise APIExceptionHandler(
             detail=_('Parent playlist folder does not match the URL'),
-            code='invalid_parent'
+            code='invalid_parent',
+            status=status.HTTP_400_BAD_REQUEST
         )
 
     folder = create_playlist_folder(
@@ -583,38 +656,43 @@ def _create_user_playlist_folder(request: Request, parent=None):
 def create_user_playlist_folder(request: Request):
     return _create_user_playlist_folder(request)
 
-def create_user_playlist_subfolder(request: Request, parent_folder_id: str):
+def create_user_playlist_subfolder_by_id(request: Request, parent_folder_id: str):
     parent = get_playlist_folder(pk=parent_folder_id)
     return _create_user_playlist_folder(request, parent=parent)
 
-def delete_user_playlist_subfolder(
+def get_user_playlist_folder_playlist_by_id(
     request: Request,
-    parent_folder_id: str,
-    subfolder_id: str
+    folder_id: str,
+    playlist_id: str
 ):
-    parent = get_playlist_folder(pk=parent_folder_id)
-    subfolder = get_playlist_folder(pk=subfolder_id)
-    if subfolder.parent_id != parent.pk:
-        raise NotFoundExecption(
-            detail=_('Subfolder not found'),
-            code='not_found'
+    folder, playlist = _get_user_playlist_and_playlist_folder(
+        request,
+        folder_id,
+        playlist_id
+    )
+    if not folder.playlists.filter(pk=playlist.pk).exists():
+        raise APIExceptionHandler(
+            detail=_('Playlist not found in folder'),
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
         )
-    subfolder.delete()
-
-def delete_user_playlist_track_by_id(playlist_id, track_id):
-    playlist_id = check_id_format(playlist_id)
-    track_id = check_id_format(track_id)
     
-    playlist = get_playlist(pk=playlist_id)
-    track = get_track(pk=track_id)
-    if not playlist or not track:
-        raise NotFoundExecption(
-            detail=_('Playlist or track not found'),
-            code='not_found'
-        )
-    playlist.tracks.remove(track)
+    serializer = UserPlaylistByIDRetrieveSerializer(instance=playlist)
+    return serializer.data
 
-# TODO
+def get_user_playlist_folder_subfolder_by_id(request: Request, folder_id: str):
+    folder_id = check_id_format(folder_id)
+    folder = update_user_playlist_folder_by_id(request, folder_id)
+    subfolders = get_playlist_folder_by_filter_method(
+        owner=request.user,
+        parent=folder
+    )
+    serializer = UserPlaylistFolderRetrieveSerializer(
+        instance=subfolders,
+        many=True
+    )
+    return serializer.data
+
 def send_activation_email(user):
     _send_account_verification_email(
         user=user,
@@ -624,7 +702,7 @@ def send_activation_email(user):
 
 def user_change_password(request: Request):
     device_id = get_device_id(request)
-    key = utils.fingerprint.scheme_key(request)
+    key = scheme_key(request)
     fingerprint = get_fingerprint(
         device__pk=device_id,
         key=key
@@ -635,9 +713,10 @@ def user_change_password(request: Request):
         if fingerprint:
             trust_score_tracker(fingerprint, status='change_password_failed')
 
-        raise ValidationExecption(
+        raise APIExceptionHandler(
             detail=_('The old password does not match the registered password'),
-            code='do_not_match_old_password'
+            code='do_not_match_old_password',
+            status=status.HTTP_400_BAD_REQUEST
         )
     
     request.user.set_password(serializer.validated_data.get('new_password'))
@@ -648,7 +727,7 @@ def user_change_password(request: Request):
 
 def user_logout(request: Request):
     device_id = get_device_id(request)
-    key = utils.fingerprint.scheme_key(request)
+    key = scheme_key(request)
     fingerprint = get_fingerprint(
         device__pk=device_id,
         key=key
@@ -666,9 +745,11 @@ def user_logout(request: Request):
     except:
         if fingerprint:
             trust_score_tracker(fingerprint, status='logout_failed')
-        raise ServerExecption(
-            detail=_('Logout unsuccessful'),
-            code='logout_unsuccessful'
+
+        raise APIExceptionHandler(
+            detail=_('Logout failed'),
+            code='logout_failed',
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
 
 def _blacklist_user_refresh_tokens(user):
@@ -683,9 +764,14 @@ def _get_user_from_verification_link(uidb64, token, include_deleted=False):
         or not isinstance(token, str)
         or not token
     ):
-        raise ValidationExecption(
+        raise APIExceptionHandler(
             detail=_('Invalid link or expiration time has passed'),
-            code='invalid_link'
+            code='invalid_link',
+            errors=dict(
+                detail=_('The uid and token values ​​failed validation'),
+                code='invalid_uid_token_validation'
+            ),
+            status=status.HTTP_400_BAD_REQUEST
         )
 
     try:
@@ -698,37 +784,40 @@ def _get_user_from_verification_link(uidb64, token, include_deleted=False):
         user = None
 
     if not user or not default_token_generator.check_token(user, token):
-        raise ValidationExecption(
+        raise APIExceptionHandler(
             detail=_('Invalid link or expiration time has passed'),
-            code='invalid_link'
+            code='invalid_link',
+            errors=dict(
+                detail=_('The provided token value is invalid'),
+                code='invalid_token'
+            ),
+            status=status.HTTP_400_BAD_REQUEST
         )
 
     return user
 
 def user_activation_account(uidb64, token):
     user = _get_user_from_verification_link(uidb64, token)
-    user.is_active = True
-    user.save(update_fields=['is_active'])
+    get_user_by_all_objects_method(pk=user.pk).activate()
 
-# TODO
-def user_add_track_playlist(request, playlist_id):
-    playlist_id = check_id_format(playlist_id)
-    playlist = get_playlist(pk=playlist_id)
-    if not playlist:
-        raise NotFoundExecption(
-            detail=_('Playlist not found'),
-            code='not_found'
+def send_account_activation_email(email):
+    user = get_user(email=email)
+    if not user:
+        raise APIExceptionHandler(
+            detail=_('User not found'),
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
         )
 
-    serializer = UserPlaylistTrackByIDCreateSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
+    send_activation_email(user)
 
 def send_restore_account_email(email):
     user = get_user_by_all_objects_method(email=email)
     if not user:
-        raise NotFoundExecption(
+        raise APIExceptionHandler(
             detail=_('User not found in the archive data'),
-            code='not_found'
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
         )
 
     _send_account_verification_email(
@@ -768,8 +857,7 @@ def user_remove_account(uidb64, token):
     with transaction.atomic():
         _blacklist_user_refresh_tokens(user)
         get_device_by_all_objects_method_and_filter(user=user).delete()
-        user.deleted = True
-        user.save(update_fields=['deleted'])
+        get_user_by_all_objects_method(pk=user.pk).soft_delete()
 
 def user_restore_account(uidb64, token):
     user = _get_user_from_verification_link(
@@ -777,46 +865,51 @@ def user_restore_account(uidb64, token):
         token,
         include_deleted=True
     )
-    user.deleted = False
-    user.save(update_fields=['deleted'])
+    get_user_by_all_objects_method(pk=user.pk).restore()
 
 def get_user_liked_track(request):
     track_preferences = get_track_preference_by_filter_method(
         liked=request.user
     ).select_related('track')
     tracks = [track_preference.track for track_preference in track_preferences]
-    serializer = TrackBasicInformationSerializer(instance=tracks, many=True)
+    serializer = TrackBasicInformationSerializer(
+        instance=tracks, 
+        many=True
+    )
     return serializer.data
 
-def add_user_liked_track(request: Request, track_id):
+def add_user_liked_track_by_id(request: Request, track_id):
     track = get_track(pk=track_id)
     if not track:
-        raise NotFoundExecption(
+        raise APIExceptionHandler(
             detail=_('Track not found'),
-            code='not_found'
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
         )
 
     track_preference, _ = track_preference_get_or_create(track=track)
     track_preference.liked.add(request.user)
-    return TrackBasicInformationSerializer(instance=track).data
+    serializer = TrackBasicInformationSerializer(instance=track)
+    return serializer.data
 
 def delete_user_liked_track_by_id(request: Request, track_id: str):
     track_id = check_id_format(track_id)
     track = get_track(pk=track_id)
     if not track:
-        raise NotFoundExecption(
+        raise APIExceptionHandler(
             detail=_('Track not found'),
-            code='not_found'
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
         )
 
-    track_preference = get_track_preference_by_filter_method(
+    track_preference = get_track_preference(
         track=track,
         liked=request.user
-    ).first()
+    )
     if not track_preference:
-        raise NotFoundExecption(
+        raise APIExceptionHandler(
             detail=_('Liked track not found'),
-            code='not_found'
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
         )
-
     track_preference.liked.remove(request.user)
