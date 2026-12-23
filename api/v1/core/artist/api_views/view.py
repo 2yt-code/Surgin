@@ -10,14 +10,9 @@ class RegisterArtistAccountView(generics.CreateAPIView):
 
     def post(self, request):
         serializer = RegisterArtistAccountSerializers(data=request.data)
-
-        if serializer.is_valid():
-            serializer.save()
-            return Response(
-                {'success'},
-                status=status.HTTP_201_CREATED
-            )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
         return Response(
-            serializer.errors,
-            status=status.HTTP_400_BAD_REQUEST
+            {'success'},
+            status=status.HTTP_201_CREATED
         )
