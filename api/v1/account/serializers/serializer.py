@@ -3,16 +3,24 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 
-from api.v1.account.selectors import get_playlist_all, get_playlist_folder, get_playlist_folder_all
 from api.v1.core.artist.models import ArtistFollow
 from api.v1.core.artist.serializers import ArtistBasicInformationSerializer
 from api.v1.core.track.serializers import TrackBasicInformationSerializer
 from api.v1.core.playlist.models import Playlist, PlaylistFolder
+from api.v1.account.selectors import (
+    get_playlist_all, 
+    get_playlist_folder_all
+)
 
 
 User = get_user_model()
 
-class UserSerializer(serializers.ModelSerializer):
+class UserRetrieveSerializer(serializers.ModelSerializer):
+    language = serializers.SerializerMethodField()
+
+    def get_language(self, obj):
+        return str(obj.language)
+
     class Meta:
         model = User
         fields = [
@@ -20,9 +28,22 @@ class UserSerializer(serializers.ModelSerializer):
             'last_name', 
             'username', 
             'email',
-            'language'
+            'language',
+            'avatar'
         ]
 
+class UserUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = [
+            'first_name', 
+            'last_name', 
+            'username', 
+            'email',
+            'language',
+            'avatar'
+        ]
+        
 class UserBasicInformationSerializer(serializers.ModelSerializer):
     id = serializers.UUIDField()
     username = serializers.CharField()
@@ -39,7 +60,8 @@ class UserFollowingsRetrieveSerializer(serializers.ModelSerializer):
 
     def get_artist(self, obj):
         artist = obj.artist
-        return ArtistBasicInformationSerializer(instance=artist).data
+        serializer = ArtistBasicInformationSerializer(instance=artist)
+        return serializer.data
 
     class Meta:
         model = ArtistFollow
@@ -76,23 +98,26 @@ class UserPlaylistByIDRetrieveSerializer(serializers.ModelSerializer):
 
     def get_owner(self, obj):
         user = obj.owner
-        return UserBasicInformationSerializer(
+        serializer = UserBasicInformationSerializer(
             instance=user
-        ).data
+        )
+        return serializer.data
 
     def get_collaborators(self, obj):
         users = obj.collaborators.all()
-        return UserBasicInformationSerializer(
+        serializer = UserBasicInformationSerializer(
             instance=users, 
             many=True
-        ).data
+        )
+        return serializer.data
 
     def get_tracks(self, obj):
         tracks = obj.tracks.all()
-        return TrackBasicInformationSerializer(
+        serializer = TrackBasicInformationSerializer(
             instance=tracks, 
             many=True
-        ).data
+        )
+        return serializer.data
 
     class Meta:
         model = Playlist
@@ -121,14 +146,17 @@ class UserPlaylistsRetrieveSerializer(serializers.ModelSerializer):
     collaborators = serializers.SerializerMethodField()
 
     def get_owner(self, obj):
-        return UserBasicInformationSerializer(
+        serializer = UserBasicInformationSerializer(
             instance=obj.owner
-        ).data
+        )
+        return serializer.data
 
     def get_collaborators(self, obj):
-        return UserBasicInformationSerializer(
-            instance=obj.collaborators, many=True
-        ).data
+        serializer = UserBasicInformationSerializer(
+            instance=obj.collaborators, 
+            many=True
+        )
+        return serializer.data
 
     class Meta:
         model = Playlist
@@ -139,6 +167,9 @@ class UserPlaylistsRetrieveSerializer(serializers.ModelSerializer):
             'owner',
             'collaborators'
         ]
+
+class UserPlaylistCollaboratorCreateSerializer(serializers.Serializer):
+    user_id = serializers.UUIDField()
 
 class UserPlaylistFolderCreateSerializer(serializers.ModelSerializer):
     parent_id = serializers.UUIDField(required=False, allow_null=True)
@@ -175,9 +206,18 @@ class UserPlaylistFolderByIDUpdateSerializer(serializers.ModelSerializer):
 
 class UserPlaylistFolderRetrieveSerializer(serializers.ModelSerializer):
     owner = serializers.SerializerMethodField()
+    collaborators = serializers.SerializerMethodField()
 
     def get_owner(self, obj):
-        return UserBasicInformationSerializer(instance=obj.owner).data
+        serializer = UserBasicInformationSerializer(instance=obj.owner)
+        return serializer.data
+
+    def get_collaborators(self, obj):
+        serializer = UserBasicInformationSerializer(
+            instance=obj.collaborators, 
+            many=True
+        )
+        return serializer.data
 
     class Meta:
         model = PlaylistFolder
@@ -186,6 +226,7 @@ class UserPlaylistFolderRetrieveSerializer(serializers.ModelSerializer):
             'name',
             'baner',
             'owner',
+            'collaborators'
         ]
 
 class UserPlaylistFolderByIDRetrieveSerializer(serializers.ModelSerializer):
@@ -193,23 +234,34 @@ class UserPlaylistFolderByIDRetrieveSerializer(serializers.ModelSerializer):
     parent_id = serializers.UUIDField(read_only=True, allow_null=True)
     playlists = serializers.SerializerMethodField()
     subfolders = serializers.SerializerMethodField()
+    collaborators = serializers.SerializerMethodField()
 
     def get_owner(self, obj):
-        return UserBasicInformationSerializer(instance=obj.owner).data
+        serializer = UserBasicInformationSerializer(instance=obj.owner)
+        return serializer.data
 
-    def get_playlists(self, obj): # TODO
+    def get_collaborators(self, obj):
+        serializer = UserBasicInformationSerializer(
+            instance=obj.collaborators, 
+            many=True
+        )
+        return serializer.data
+
+    def get_playlists(self, obj):
         playlists = obj.playlists.filter(owner=obj.owner)
-        return UserPlaylistsRetrieveSerializer(
+        serializer = UserPlaylistsRetrieveSerializer(
             instance=playlists,
             many=True
-        ).data
+        )
+        return serializer.data
 
     def get_subfolders(self, obj): # TODO
         subfolders = obj.subfolders.filter(owner=obj.owner)
-        return UserPlaylistFolderRetrieveSerializer(
+        serializer = UserPlaylistFolderRetrieveSerializer(
             instance=subfolders,
             many=True
-        ).data
+        )
+        return serializer.data
 
     class Meta:
         model = PlaylistFolder
@@ -221,7 +273,8 @@ class UserPlaylistFolderByIDRetrieveSerializer(serializers.ModelSerializer):
             'owner',
             'parent_id',
             'playlists',
-            'subfolders'
+            'subfolders',
+            'collaborators'
         ]
 
 class UserPlaylistTrackByIDCreateSerializer(serializers.Serializer):
