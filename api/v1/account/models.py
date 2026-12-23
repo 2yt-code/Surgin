@@ -6,40 +6,33 @@ from django.utils.translation import gettext_lazy as _
 from django.conf import settings
 from django_countries.fields import CountryField
 
-from api.v1.account.managers import UserActiveManager
-from api.v1.core.managers import ActiveManager
 from api.v1.core.artist.models import Artist
-from api.v1.core.models import BaseModel
+from api.v1.core.models import BaseModel, UserBaseModel
 from api.v1.core.track.models import Genre, Track
 
 
-class Membership(BaseModel, AbstractUser):
+class Membership(UserBaseModel, AbstractUser):
     first_name = models.CharField(
         _('first name'), 
         max_length=150,
-        help_text=_('Required first name. 150 characters')
     )
     last_name = models.CharField(
         _('last name'), 
         max_length=150, 
-        help_text=_('Required last name. 150 characters')
     )
     email = models.EmailField(
         _('email address'),
         max_length=254,
-        help_text=_('Required email. 254 characters'),
         unique=True
     )
     password = models.CharField(
         _('password'), 
         max_length=128,
-        help_text=_('Required password. 128 characters'),
         null=True,
         blank=True
     )
     language = CountryField(
         verbose_name=_('language'),
-        help_text=_('Required language. Select your country'),
         blank=True
     )
     premium = models.BooleanField(
@@ -54,8 +47,6 @@ class Membership(BaseModel, AbstractUser):
         blank=True,
         null=True
     )
-    objects = UserActiveManager()
-    all_objects = models.Manager()
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username']
@@ -90,8 +81,6 @@ class Device(BaseModel):
     ip_address = models.GenericIPAddressField(
         _('ip address')
     )
-    objects = ActiveManager()
-    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('device')
@@ -122,8 +111,6 @@ class FingerPrint(BaseModel):
     last_verified_at = models.DateTimeField(
         auto_now_add=True
     )
-    objects = ActiveManager()
-    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('fingerprint')
@@ -160,8 +147,6 @@ class UserPreferences(BaseModel):
         related_query_name='user_genre_favorite',
         blank=True
     )
-    objects = ActiveManager()
-    all_objects = models.Manager()
 
     class Meta:
         verbose_name = _('user preference')
