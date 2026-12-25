@@ -1,12 +1,12 @@
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import extend_schema
-from rest_framework.response import Response
 from rest_framework import (
     views,
     status,
     exceptions
 )
 
+from config.response_handler import APIExceptionHandler, APIResponseHandler
 from api.v1.account.services import check_id_format
 from api.v1.core.artist.permissions import IsArtistMembershipUser
 from api.v1.core.track.serializers.serializer import TrackSerializer
@@ -23,11 +23,10 @@ class TrackView(views.APIView):
         serializer = TrackSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         create_track(data=serializer.validated_data)
-        return Response(
-            dict(
-                detail=_('Track was successfully submitted and placed in the approval queue'),
-                code='track_added_successful'
-            ), status=status.HTTP_200_OK
+        return APIResponseHandler(
+            detail=_('Track was successfully submitted and placed in the approval queue'),
+            code='track_added_successful',
+            status=status.HTTP_201_CREATED
         )
 
 @extend_schema(tags=['Track'])
@@ -35,11 +34,10 @@ class TrackByIDView(views.APIView):
     def get(self, request, track_id):
         track_id = check_id_format(id=track_id)
         if not track_id:
-            return Response(
-                dict(
-                    detail=_('The ID format is incorrect'), 
-                    code='invalid_id_format'
-                ), status=status.HTTP_400_BAD_REQUEST
+            raise APIExceptionHandler(
+                detail=_('The ID format is incorrect'),
+                code='invalid_id_format',
+                status=status.HTTP_400_BAD_REQUEST
             )
         
         track = get_track(track_id=track_id)
@@ -50,4 +48,8 @@ class TrackByIDView(views.APIView):
             )   
         serializer = TrackByIDSerializer(instance=track)
         track.update(serializer.validated_data)
-        return Response(track)
+        return APIResponseHandler(
+            detail=_('Track retrieved successfully'),
+            code='track_retrieved_successfully',
+            data=track
+        )

@@ -1,4 +1,4 @@
-from rest_framework.response import Response
+from django.utils.translation import gettext_lazy as _
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.views import TokenViewBase
 from rest_framework_simplejwt.exceptions import TokenError, InvalidToken
@@ -16,6 +16,7 @@ from django_rest_passwordreset.views import (
     ResetPasswordRequestToken
 )
 
+from config.response_handler import APIResponseHandler
 from api.v1.account.utils.fingerprint import scheme_key
 from api.v1.account.serializers.auth import (
     UserRegisterSerializer,
@@ -77,7 +78,7 @@ class CustomResetPasswordRequestTokenView(ResetPasswordRequestToken):
 class CustomTokenObtainPairView(TokenViewBase):
     _serializer_class = api_settings.TOKEN_OBTAIN_SERIALIZER
 
-    def post(self, request: Request, *args, **kwargs) -> Response:
+    def post(self, request: Request, *args, **kwargs) -> APIResponseHandler:
         serializer = self.get_serializer(data=request.data)
 
         try:
@@ -85,12 +86,13 @@ class CustomTokenObtainPairView(TokenViewBase):
         except TokenError as e:
             raise InvalidToken(e.args[0])
 
-        response = Response(
-            dict(
+        response = APIResponseHandler(
+            detail=_('Login successful'),
+            code='login_successful',
+            data = dict(
                 access=serializer.validated_data.get('refresh'), 
                 refresh=serializer.validated_data.get('access')
-            ), 
-            status=status.HTTP_200_OK
+            )
         )
 
         device_model = get_device(pk=serializer.validated_data.get('device_id'))
@@ -112,7 +114,7 @@ class CustomTokenRefreshView(TokenViewBase):
     throttle_classes = (UserRateThrottle,)
     _serializer_class = api_settings.TOKEN_REFRESH_SERIALIZER
 
-    def post(self, request: Request, *args, **kwargs) -> Response:
+    def post(self, request: Request, *args, **kwargs) -> APIResponseHandler:
         serializer = self.get_serializer(data=request.data)
 
         try:
@@ -120,7 +122,11 @@ class CustomTokenRefreshView(TokenViewBase):
         except TokenError as e:
             raise InvalidToken(e.args[0])
 
-        response = Response(serializer.validated_data, status=status.HTTP_200_OK)
+        response = APIResponseHandler(
+            detail=_('Token refresh operation was successful'),
+            code='refresh_token_successful',
+            data=serializer.validated_data
+        )
         set_access_token(response, serializer.validated_data.get('access'))
 
         return response
@@ -134,7 +140,11 @@ class UserRegisterView(generics.CreateAPIView):
         serializer = UserRegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        return Response(status=status.HTTP_201_CREATED)
+        return APIResponseHandler(
+            detail=_('Register successful'),
+            code='register_successful',
+            status=status.HTTP_201_CREATED
+        )
 
 @USER_ACTIVATION
 class UserActivationAccountConfirmView(views.APIView):
@@ -145,7 +155,10 @@ class UserActivationAccountConfirmView(views.APIView):
             uidb64=serializer.validated_data.get('uid'),
             token=serializer.validated_data.get('token'),
         )
-        return Response(status=status.HTTP_200_OK)
+        return APIResponseHandler(
+            detail=_('Activation account successful'),
+            code='activation_account_successful'
+        )
 
 @USER_ACTIVATE_ACCOUNT
 class UserActivateAccountView(views.APIView):
@@ -155,7 +168,10 @@ class UserActivateAccountView(views.APIView):
         send_account_activation_email(
             email=serializer.validated_data.get('email')
         )
-        return Response(status=status.HTTP_200_OK)
+        return APIResponseHandler(
+            detail=_('The account activation form was successfully sent, provided the email address is valid'),
+            code='sending_activation_form_successful'
+        )
 
 @USER_LOGOUT
 class UserLogoutView(views.APIView):
@@ -163,7 +179,11 @@ class UserLogoutView(views.APIView):
 
     def post(self, request):
         user_logout(request)
-        response = Response(status=status.HTTP_204_NO_CONTENT)
+        response = APIResponseHandler(
+            detail=_('Logout successful'),
+            code='logout_successful',
+            status=status.HTTP_204_NO_CONTENT
+        )
         clear_auth_cookie(response=response)
         return response
 
@@ -173,18 +193,24 @@ class UserChangePasswordView(views.APIView):
 
     def patch(self, request):
         user_change_password(request)
-        return Response(status=status.HTTP_200_OK)
+        return APIResponseHandler(
+            detail=_('User password changed successfull'),
+            code='user_change_password_successful'
+        )
 
 @USER_SEND_EMAIL_RESTORE_ACCOUNT
-class UserSendEmailRestoreAccountView(views.APIView):   
+class UserRestoreAccountView(views.APIView):   
     def post(self, request):
         serializer = UserSendEmailRestoreAccountSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         send_restore_account_email(email=serializer.validated_data.get('email'))
-        return Response(status=status.HTTP_200_OK)
+        return APIResponseHandler(
+            detail=_('The restore account form was successfully sent, provided the email address is valid'),
+            code='sending_restore_account_form_successful'
+        )
 
 @USER_RESTORE_ACCOUNT
-class UserRestoreAccountView(views.APIView):
+class UserRestoreAccountConfirmView(views.APIView):
     def post(self, request):
         serializer = UserRestoreAccountSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -192,7 +218,10 @@ class UserRestoreAccountView(views.APIView):
             uidb64=serializer.validated_data.get('uid'),
             token=serializer.validated_data.get('token')
         )
-        return Response(status=status.HTTP_200_OK)
+        return APIResponseHandler(
+            detail=_('Restore account successful'),
+            code='restore_account_succssful'
+        )
 
 @USER_REMOVE_ACCOUNT
 class UserRemoveAccountView(views.APIView):
@@ -200,7 +229,10 @@ class UserRemoveAccountView(views.APIView):
 
     def post(self, request):
         send_remove_account_email(user=request.user)
-        return Response(status=status.HTTP_200_OK)
+        return APIResponseHandler(
+            detail=_('The remove account form was successfully sent, provided the email address is valid'),
+            code='sending_remove_account_form_successful'
+        )
 
 @USER_REMOVE_ACCOUNT_CONFIRM
 class UserRemoveAccountConfirmView(views.APIView):
@@ -213,4 +245,7 @@ class UserRemoveAccountConfirmView(views.APIView):
             uidb64=serializer.validated_data.get('uid'),
             token=serializer.validated_data.get('token')
         )
-        return Response(status=status.HTTP_200_OK)
+        return APIResponseHandler(
+            detail=_('Remove account successful'),
+            code='remove_account_successful'
+        )
