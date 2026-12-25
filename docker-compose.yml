@@ -13,8 +13,8 @@ services:
       dockerfile: Dockerfile/development/Dockerfile
     volumes:
       - .:/app/
-      - ./config/.pg_service.conf:/etc/postgresql/pg_service.conf:ro
-      - ./config/.pgpass:/config/.pgpass:ro
+      - ./config/database/.pg_service.conf:/etc/postgresql/pg_service.conf:ro
+      - ./config/database/.pgpass:/config/.pgpass:ro
     environment:
       PGSERVICEFILE: /etc/postgresql/pg_service.conf
       PGPASSFILE: /etc/postgresql/.pgpass
