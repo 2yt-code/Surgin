@@ -56,12 +56,12 @@ authentication_urls = [
     ),
     path(
         'auth/restore/',
-        api_auth_views.UserSendEmailRestoreAccountView.as_view(),
+        api_auth_views.UserRestoreAccountView.as_view(),
         name='user-send-email-restore-account'
     ),
     path(
         'auth/restore/confirm/',
-        api_auth_views.UserRestoreAccountView.as_view(),
+        api_auth_views.UserRestoreAccountConfirmView.as_view(),
         name='user-restore-account'
     ),
     path(
