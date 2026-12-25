@@ -23,6 +23,7 @@ class Membership(UserBaseModel, AbstractUser):
     email = models.EmailField(
         _('email address'),
         max_length=254,
+        db_index=True,
         unique=True
     )
     password = models.CharField(
@@ -106,7 +107,8 @@ class FingerPrint(BaseModel):
     trust_score = models.FloatField(
         _('trust level'),
         default=50,
-        validators=[MaxValueValidator(100.0)]
+        validators=[MaxValueValidator(100.0)],
+        db_index=True
     )
     last_verified_at = models.DateTimeField(
         auto_now_add=True
