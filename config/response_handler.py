@@ -5,20 +5,32 @@ from rest_framework.exceptions import (
     ValidationError
 )
 
+class APIResponseHandler(Response):
+    status_code = 200
 
-def normalize_validation_errors(errors):
-    if isinstance(errors, ErrorDetail):
-        return str(errors)
-    
-    if isinstance(errors, dict):
-        return {
-            key: normalize_validation_errors(value)
-            for key, value in errors.items()
-        }
-    
-    if isinstance(errors, (list, tuple)):
-        return [normalize_validation_errors(value) for value in errors]
-    return errors
+    def __init__(
+        self,
+        detail=None,
+        code=None,
+        data=None,
+        status=None,
+    ):
+        self.detail = detail or 'Successful response'
+        self.code = code or None
+        self.data = data if data else 'Successful'
+        self.status_code = status if status else type(self).status_code
+
+        response_data = dict(
+            success=True,
+            detail=self.detail,
+            code=self.code,
+            context=self.data,
+            errors=None
+        )
+        super().__init__(
+            data=None if self.status_code == 204 else response_data,
+            status=self.status_code
+        )
 
 class APIExceptionHandler(APIException):
     status_code = 400
@@ -38,7 +50,7 @@ class APIExceptionHandler(APIException):
             code=self.error_code,
         )
         if status is not None:
-            self.status_code = status    
+            self.status_code = status
 
     def get_response_data(self):
         error_detail = str(self.detail)
@@ -48,14 +60,32 @@ class APIExceptionHandler(APIException):
             success=False,
             detail=error_detail,
             code=self.error_code,
+            context=None,
             errors=errors
         )
 
+def normalize_validation_errors(errors):
+    if isinstance(errors, ErrorDetail):
+        return str(errors)
+    
+    if isinstance(errors, dict):
+        return {
+            key: normalize_validation_errors(value)
+            for key, value in errors.items()
+        }
+    
+    if isinstance(errors, (list, tuple)):
+        return [normalize_validation_errors(value) for value in errors]
+    return errors
+
 def custom_exception_handler(exc, context):
     if isinstance(exc, APIExceptionHandler):
-        return Response(
-            exc.get_response_data(),
+        return APIResponseHandler(
+            detail=exc.detail,
+            code=exc.error_code,
             status=exc.status_code,
+            success=False,
+            errors=exc.errors or {},
         )
 
     from rest_framework.views import exception_handler
@@ -65,14 +95,12 @@ def custom_exception_handler(exc, context):
         return None
 
     if isinstance(exc, ValidationError):
-        return Response(
-            dict(
-                success=False,
-                detail='Validation failed',
-                code='validation_error',
-                errors=normalize_validation_errors(response.data),
-            ),
+        return APIResponseHandler(
+            detail='Validation failed',
+            code='validation_error',
             status=response.status_code,
+            success=False,
+            errors=normalize_validation_errors(response.data),
         )
 
     response_data = response.data
@@ -97,12 +125,9 @@ def custom_exception_handler(exc, context):
         or getattr(exc, 'default_code', 'error')
     )
 
-    return Response(
-        dict(
-            success=False,
-            detail=str(detail),
-            code=str(code),
-            errors=None
-        ),
-        status=response.status_code
+    return APIResponseHandler(
+        detail=str(detail),
+        code=str(code),
+        status=response.status_code,
+        success=False,
     )
