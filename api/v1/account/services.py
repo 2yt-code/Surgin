@@ -10,10 +10,9 @@ from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.utils.encoding import force_bytes
 from rest_framework import status
 from rest_framework.request import Request
-from rest_framework.response import Response
 import uuid
 
-from config.response_handler import APIExceptionHandler
+from config.response_handler import APIExceptionHandler, APIResponseHandler
 from api.v1.account.utils.fingerprint import scheme_key
 from api.v1.core.track.serializers.serializer import TrackBasicInformationSerializer
 from api.v1.account.paginations import UserPagination
@@ -94,7 +93,7 @@ def get_refresh_token(request: Request):
 def get_access_token(request: Request):
     return request.COOKIES.get('access_token')
 
-def clear_auth_cookie(response: Response):
+def clear_auth_cookie(response: APIResponseHandler):
     response.delete_cookie('access_token')
     response.delete_cookie('refresh_token')
     response.delete_cookie('device_id')
@@ -144,10 +143,10 @@ def trust_score_tracker(obj: FingerPrint, status: str):
 
     obj.save(update_fields=['trust_score'])
 
-def set_access_token(response: Response, access_token: str):
+def set_access_token(response: APIResponseHandler, access_token: str):
     _set_access_cookie(response, access_token)
 
-def _set_access_cookie(response: Response, access_token: str):
+def _set_access_cookie(response: APIResponseHandler, access_token: str):
     response.set_cookie(
         key='access_token',
         value=str(access_token),
@@ -158,7 +157,7 @@ def _set_access_cookie(response: Response, access_token: str):
     )
 
 def set_auth_cookies(
-        response: Response, 
+        response: APIResponseHandler,
         access_token: str, 
         refresh_token: str, 
         device: Device
@@ -494,21 +493,6 @@ def add_collaborator_playlist_by_id(request: Request, playlist_id: str):
     collaborator = get_user(pk=serializer.validated_data.get('user_id'))
     playlist.collaborators.add(collaborator)
 
-def delete_user_playlist_subfolder_by_id(
-    request: Request,
-    parent_folder_id: str,
-    subfolder_id: str
-):
-    parent = get_playlist_folder(pk=parent_folder_id)
-    subfolder = get_playlist_folder(pk=subfolder_id)
-    if subfolder.parent_id != parent.pk:
-        raise APIExceptionHandler(
-            detail=_('Subfolder not found'),
-            code='not_found',
-            status=status.HTTP_404_NOT_FOUND
-        )
-    subfolder.delete()
-
 def delete_user_playlist_track_by_id(playlist_id, track_id):
     playlist_id = check_id_format(playlist_id)
     track_id = check_id_format(track_id)
@@ -656,9 +640,20 @@ def _create_user_playlist_folder(request: Request, parent=None):
 def create_user_playlist_folder(request: Request):
     return _create_user_playlist_folder(request)
 
-def create_user_playlist_subfolder_by_id(request: Request, parent_folder_id: str):
+def create_user_playlist_folder_subfolder_by_id(request: Request, parent_folder_id: str):
     parent = get_playlist_folder(pk=parent_folder_id)
     return _create_user_playlist_folder(request, parent=parent)
+
+def delete_user_playlist_folder_subfolder_by_id(parent_folder_id: str, subfolder_id: str):
+    parent = get_playlist_folder(pk=parent_folder_id)
+    subfolder = get_playlist_folder(pk=subfolder_id)
+    if subfolder.parent_id != parent.pk:
+        raise APIExceptionHandler(
+            detail=_('Subfolder not found'),
+            code='not_found',
+            status=status.HTTP_404_NOT_FOUND
+        )
+    subfolder.delete()
 
 def get_user_playlist_folder_playlist_by_id(
     request: Request,
@@ -803,10 +798,9 @@ def user_activation_account(uidb64, token):
 def send_account_activation_email(email):
     user = get_user(email=email)
     if not user:
-        raise APIExceptionHandler(
-            detail=_('User not found'),
-            code='not_found',
-            status=status.HTTP_404_NOT_FOUND
+        return APIResponseHandler(
+            detail=_('The account activation form was successfully sent, provided the email address is valid'),
+            code='sending_activation_form_successful'
         )
 
     send_activation_email(user)
@@ -814,10 +808,9 @@ def send_account_activation_email(email):
 def send_restore_account_email(email):
     user = get_user_by_all_objects_method(email=email)
     if not user:
-        raise APIExceptionHandler(
-            detail=_('User not found in the archive data'),
-            code='not_found',
-            status=status.HTTP_404_NOT_FOUND
+        return APIResponseHandler(
+            detail=_('The restore account form was successfully sent, provided the email address is valid'),
+            code='sending_restore_account_form_successful'
         )
 
     _send_account_verification_email(
