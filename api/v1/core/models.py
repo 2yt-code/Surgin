@@ -59,7 +59,7 @@ class UserBaseModel(BaseModel):
     )
 
     objects = UserActiveManager()
-    all_objects = AllObjectsManager()
+    all_objects = AllObjectsManager() # TODO
 
     class Meta:
         abstract = True
