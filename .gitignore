@@ -224,6 +224,9 @@ __marimo__/
 # Django migration
 migrations/
 
-# Postresql db
+# PostreSQL db
 .pg_service.conf
 .pgpass
+
+# Project report
+report.pdf
